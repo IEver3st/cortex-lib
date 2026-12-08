@@ -362,6 +362,21 @@
         handshake: 'M3 10.5 6.5 7l3.5 2 3.5-2 3.5 3.5-4.5 4.5-2.5-1.5-2.5 1.5Z',
         gavel: 'M4.5 15.5 11 9M9 6l5 5M11.5 3.5l5 5',
         circle: 'M10 4a6 6 0 1 1 0 12 6 6 0 0 1 0-12Z',
+        'circle-dot': 'M10 3.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13ZM10 9.2a.8.8 0 1 1 0 1.6.8.8 0 0 1 0-1.6Z',
+        chart: 'M4.5 16.5v-5M10 16.5v-11M15.5 16.5v-8',
+        broom: 'M15.5 3.5 9.5 9.5M6.5 8.5l5 5-4.5 3.5-3.5-3.5Z',
+        keyboard: 'M2.5 5.5h15v9h-15ZM5.5 8.5h1M9.5 8.5h1M13.5 8.5h1M6.5 11.5h7',
+        hourglass: 'M5.5 3.5h9M5.5 16.5h9M6.5 3.5l3.5 6.5-3.5 6.5M13.5 3.5 10 10l3.5 6.5',
+        'bars-staggered': 'M3.5 5.5h10M6.5 10h10M3.5 14.5h10',
+        globe: 'M10 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14ZM3.2 10h13.6M10 3c2.2 2 2.2 12 0 14M10 3c-2.2 2-2.2 12 0 14',
+        square: 'M4.5 4.5h11v11h-11Z',
+        spinner: 'M10 3.5a6.5 6.5 0 1 1-5.6 3.3',
+        forward: 'M4 5.5 10 10l-6 4.5ZM10.5 5.5 16.5 10l-6 4.5Z',
+        'arrows-move': 'M10 3v14M3 10h14M7.5 5.5 10 3l2.5 2.5M7.5 14.5 10 17l2.5-2.5M5.5 7.5 3 10l2.5 2.5M14.5 7.5 17 10l-2.5 2.5',
+        'turn-left': 'M8 6 4 10l4 4M4 10h9a3 3 0 0 1 3 3v3',
+        hand: 'M10 3.5v7M7 6v5M13 6.5v4.5M5 10.5v2a5 5 0 0 0 10 0v-2',
+        hashtag: 'M7.5 4 6 16M14 4l-1.5 12M4 8h12M3.5 12.5h12',
+        window: 'M3.5 4.5h13v11h-13ZM3.5 8h13',
         check: 'M4 10.5 8 14.5 16 5.5',
         xmark: 'M5 5 15 15M15 5 5 15',
         'chevron-right': 'M7.5 4l6 6-6 6',
@@ -392,7 +407,7 @@
         'gauge-high': 'gauge', tachometer: 'gauge', speed: 'gauge', speedometer: 'gauge',
         navigation: 'compass', route: 'compass',
         mail: 'envelope', message: 'envelope', 'paper-plane': 'envelope',
-        comments: 'comment', chat: 'comment',
+        comments: 'comment', 'comment-dots': 'comment', chat: 'comment',
         food: 'utensils', burger: 'utensils', restaurant: 'utensils',
         coffee: 'mug', 'mug-hot': 'mug', drink: 'mug', bottle: 'mug',
         buildings: 'building', apartment: 'building', hotel: 'building', warehouse: 'building', hospital: 'building',
@@ -401,7 +416,18 @@
         'calendar-days': 'calendar', schedule: 'calendar',
         deal: 'handshake', trade: 'handshake',
         law: 'gavel', judge: 'gavel', fine: 'gavel',
-        'circle-dot': 'circle', dot: 'circle'
+        'chart-simple': 'chart', 'chart-bar': 'chart', 'chart-column': 'chart', 'bars-progress': 'chart',
+        eraser: 'broom', clean: 'broom', clear: 'broom',
+        keypad: 'keyboard', terminal: 'keyboard',
+        'hourglass-half': 'hourglass', 'hourglass-start': 'hourglass', 'hourglass-end': 'hourglass',
+        earth: 'globe', 'earth-americas': 'globe', world: 'globe',
+        'circle-notch': 'spinner', loader: 'spinner', loading: 'spinner',
+        'forward-fast': 'forward', 'forward-step': 'forward', skip: 'forward', 'angles-right': 'forward',
+        'arrows-up-down-left-right': 'arrows-move', 'up-down-left-right': 'arrows-move', move: 'arrows-move',
+        'arrow-turn-left': 'turn-left', reply: 'turn-left', undo: 'turn-left',
+        'hand-pointer': 'hand', 'hand-point-up': 'hand',
+        'window-maximize': 'window',
+        dot: 'circle', bullseye: 'circle-dot', 'dot-circle': 'circle-dot'
     });
 
     function resolveOxContextIcon(value) {
@@ -635,8 +661,16 @@
         const kit = root.CortexKit;
         const prefs = kit?.usePrefs ? kit.usePrefs() : { showPercent: true, controlHints: true };
 
+        const menuKey = `${id ?? ''}:${session ?? ''}:${revision ?? 0}`;
         const [present, setPresent] = useState(open);
-        const [activeIndex, setActiveIndex] = useState(-1);
+        const [activeState, setActiveState] = useState(() => ({
+            key: menuKey,
+            options,
+            index: open ? findInitialActiveIndex(options) : -1
+        }));
+        const activeIndex = (activeState.key === menuKey && activeState.options === options)
+            ? activeState.index
+            : (open ? findInitialActiveIndex(options) : -1);
         const [pressedRow, setPressedRow] = useState(-1);
         const [pressedHint, setPressedHint] = useState(null);
         const [scrollInfo, setScrollInfo] = useState({
@@ -665,6 +699,20 @@
         activeIndexRef.current = activeIndex;
         rowRefs.current.length = options.length;
 
+        const setActiveIndex = useCallback((nextIndex) => {
+            setActiveState(prev => {
+                const currentOptions = optionsRef.current;
+                const current = (prev.key === menuKey && prev.options === currentOptions)
+                    ? prev.index
+                    : findInitialActiveIndex(currentOptions);
+                const resolved = typeof nextIndex === 'function' ? nextIndex(current) : nextIndex;
+                if (prev.key === menuKey && prev.options === currentOptions && prev.index === resolved) {
+                    return prev;
+                }
+                return { key: menuKey, options: currentOptions, index: resolved };
+            });
+        }, [menuKey]);
+
         // Keep mounted during short exit animation.
         useEffect(() => {
             if (open) {
@@ -683,9 +731,9 @@
             navSourceRef.current = 'init';
             setPressedRow(-1);
             setPressedHint(null);
-            setActiveIndex(findInitialActiveIndex(options));
+            setActiveState({ key: menuKey, options, index: findInitialActiveIndex(options) });
             if (scrollRef.current) scrollRef.current.scrollTop = 0;
-        }, [open, id, session, revision, options]);
+        }, [open, menuKey, options]);
 
         useEffect(() => () => {
             window.clearTimeout(pressTimerRef.current);
@@ -693,7 +741,7 @@
             window.clearTimeout(pendingUnlockRef.current);
         }, []);
 
-        const focusKey = `${session ?? 'oxctx'}:${revision ?? 0}`;
+        const focusKey = `${session ?? 'oxctx'}:${id ?? ''}:${revision ?? 0}`;
         useSurfaceModalFocus(open, panelRef, null, focusKey);
 
         const flashHint = useCallback((hintId) => {
@@ -774,12 +822,19 @@
             };
         }, [present, open, id, session, revision, activeIndex, options, measureScrollAndMeta]);
 
-        // Keep keyboard-selected row scrolled into view without fighting pointer hover.
+        // Keep keyboard-selected row scrolled into view and focused without fighting pointer hover.
         useEffect(() => {
             if (!open || navSourceRef.current !== 'key' || activeIndex < 0) return;
             const row = rowRefs.current[activeIndex];
             row?.scrollIntoView?.({ block: 'nearest' });
-        }, [open, activeIndex]);
+            if (row && typeof document !== 'undefined' && document.activeElement !== row) {
+                try {
+                    row.focus?.({ preventScroll: true });
+                } catch (_) {
+                    row.focus?.();
+                }
+            }
+        }, [open, activeIndex, menuKey]);
 
         const armPendingUnlock = useCallback(() => {
             window.clearTimeout(pendingUnlockRef.current);
@@ -929,7 +984,7 @@
             return () => window.removeEventListener('keydown', onKeyDown);
         }, [open, menu, canClose, moveSelection, handleSelect, handleBack, handleClose, flashHint]);
 
-        if (!present) return null;
+        if (!open && !present) return null;
 
         const count = options.length;
         const activeOption = activeIndex >= 0 && activeIndex < count ? options[activeIndex] : null;
@@ -1146,6 +1201,7 @@
         parseInlineMarkdown,
         sanitizeUrl: sanitizeContextUrl,
         resolveColorScheme: resolveOxContextColorScheme,
+        resolveIcon: resolveOxContextIcon,
         findNextRow: findOxContextRow
     });
 })(typeof window !== 'undefined' ? window : globalThis);

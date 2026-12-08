@@ -229,3 +229,33 @@ test('text-width jitter does not re-report a surface; growth reports with room t
     assert.equal(writes().length, 3);
     assert.equal(writes()[2].data.surfaces[0].width, 300, 'a large shrink reports exactly');
 });
+
+test('cortex-lib context menu and list menu reserve fixed space so right-side notifications never overlap them', async () => {
+    for (const [selector, expectedId] of [
+        ['.cx-oxctx-panel', 'ox-context-0'],
+        ['.cx-oxctx-meta', 'ox-context-meta-0'],
+        ['.cortex-menu', 'menu-0'],
+    ]) {
+        const h = harness('cortex-lib', selector);
+        h.chat.getBoundingClientRect = () => ({ x: 1500, y: 140, width: 384, height: 520 });
+        await h.tick();
+        const writes = () => h.requests.filter(request => request.url.endsWith('cortexPresentationSurfaces'));
+        const write = writes().at(-1);
+        assert.equal(write.data.surfaces[0].id, expectedId);
+        assert.equal(write.data.surfaces[0].fixed, true);
+        assert.equal(write.data.surfaces[0].priority, 95);
+
+        // A right-side notification stack whose preferred box overlaps the context menu must relocate cleanly.
+        const panel = { key: `cortex-lib:${expectedId}`, x: 1500, y: 140, width: 384, height: 520, priority: 95, fixed: true };
+        const notices = { key: 'cortex-lib:notifications-0', x: 1500, y: 432, width: 380, height: 320, priority: 50, fixed: false };
+        const placed = h.layout.solve([panel, notices], { width: 1920, height: 1080, inset: 20 })['cortex-lib:notifications-0'];
+        assert.equal(placed.crowded, false);
+        assert.equal(h.layout.overlaps(panel, { ...notices, ...placed }, 10), false,
+            `notifications must not overlap ${expectedId}`);
+
+        // Once the menu enters its leaving animation, it stops reserving space immediately.
+        h.chat.classList.toggle('is-leaving', true);
+        h.message({ action: 'oxContextClose' }); await h.tick();
+        assert.equal(writes().at(-1).data.surfaces.length, 0, `${expectedId} must release reservation while leaving`);
+    }
+});

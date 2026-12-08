@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.4.0 (2026-12-08)
+
+### Added
+- Shared Cortex icon registry (ui/surfaces/menu.js and ui/surfaces/ox-context.js): added crisp 20-unit stroked SVG glyphs and aliases for common FontAwesome icons (chart-simple, broom, comment-dots, keyboard, hourglass-half, bars-staggered, globe, square, spinner, forward, play, arrows-up-down-left-right, turn-left, hand, circle-dot, tag, hashtag, window-maximize) across action context menus, list menus, radial menus, TextUI, and notification sender coins.
+
+### Fixed
+- Action context menus (ox_lib registerContext / lib.registerActionContext): initial selection is now derived synchronously on the first render of every menu and submenu and keyboard navigation syncs DOM focus to the active row, fixing Enter pressing the Back button instead of selecting the highlighted item after opening a submenu.
+- Dynamic layout (ui/dynamic-ui.js): open action context panels (.cx-oxctx-panel), metadata slips (.cx-oxctx-meta), and list menus (.cortex-menu) now register as fixed high-priority surfaces so right-side notifications automatically relocate clear of open menus and release placement cleanly when leaving or emptied.
+
 ## 4.3.0 (2026-12-08)
 
 ### Added

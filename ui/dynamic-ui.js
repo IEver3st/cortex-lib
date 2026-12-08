@@ -9,6 +9,9 @@
             ['prompts', '.cortex-interactions', false, 75],
             ['text', '#textui', false, 65],
             ['progress', '.progress-container', true, 70],
+            ['ox-context', '.cx-oxctx-panel', true, 95],
+            ['ox-context-meta', '.cx-oxctx-meta', true, 95],
+            ['menu', '.cortex-menu', true, 95],
         ],
         // Typing must never trigger a delayed relocation. Other overlays yield.
         'cortex-chat': [['chat', '.es-chat', true, 85]],
@@ -97,6 +100,7 @@
     }
     function visible(element) {
         for (let node = element; node && node.nodeType === 1; node = node.parentElement) {
+            if (node.classList?.contains('is-leaving')) return false;
             const style = getComputedStyle(node);
             if (node.hidden || style.display === 'none' || style.visibility === 'hidden'
                 || Number(style.opacity) === 0 || node.getAttribute('aria-hidden') === 'true') return false;
@@ -131,7 +135,7 @@
                 let x = Math.round(rect.x - entry.dx), y = Math.round(rect.y - entry.dy);
                 let width = Math.ceil(rect.width), height = Math.ceil(rect.height);
                 if (width < 1 || height < 1 || x + width < 0 || y + height < 0
-                    || x > innerWidth || y > innerHeight) return;
+                    || x > innerWidth || y > innerHeight) { resetPlacement(entry); return; }
                 // Each report is rebroadcast to every Cortex NUI, so text-width
                 // jitter must not report. A box that still fits its last report
                 // with little slack keeps it; one that grows reports with room

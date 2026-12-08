@@ -167,7 +167,25 @@ const MENU_ICON_PATHS = {
     door: 'M5 3h10v14H5ZM12 10h.1',
     fuel: 'M4 17V3.5h7V17M4 8h7M11 7.5l3 2v5.5a1.2 1.2 0 0 0 2.4 0V8.5l-2-2',
     'arrow-right': 'M4 10h11M11 5.5l4.5 4.5-4.5 4.5',
-    'arrow-left': 'M16 10H5M9 5.5 4.5 10 9 14.5'
+    'arrow-left': 'M16 10H5M9 5.5 4.5 10 9 14.5',
+    chart: 'M4.5 16.5v-5M10 16.5v-11M15.5 16.5v-8',
+    broom: 'M15.5 3.5 9.5 9.5M6.5 8.5l5 5-4.5 3.5-3.5-3.5Z',
+    comment: 'M3.5 5h13v8.5H8l-3.5 2.5v-2.5h-1Z',
+    keyboard: 'M2.5 5.5h15v9h-15ZM5.5 8.5h1M9.5 8.5h1M13.5 8.5h1M6.5 11.5h7',
+    hourglass: 'M5.5 3.5h9M5.5 16.5h9M6.5 3.5l3.5 6.5-3.5 6.5M13.5 3.5 10 10l3.5 6.5',
+    'bars-staggered': 'M3.5 5.5h10M6.5 10h10M3.5 14.5h10',
+    globe: 'M10 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14ZM3.2 10h13.6M10 3c2.2 2 2.2 12 0 14M10 3c-2.2 2-2.2 12 0 14',
+    square: 'M4.5 4.5h11v11h-11Z',
+    spinner: 'M10 3.5a6.5 6.5 0 1 1-5.6 3.3',
+    forward: 'M4 5.5 10 10l-6 4.5ZM10.5 5.5 16.5 10l-6 4.5Z',
+    play: 'M6.5 4.5 15.5 10l-9 5.5Z',
+    'arrows-move': 'M10 3v14M3 10h14M7.5 5.5 10 3l2.5 2.5M7.5 14.5 10 17l2.5-2.5M5.5 7.5 3 10l2.5 2.5M14.5 7.5 17 10l-2.5 2.5',
+    'turn-left': 'M8 6 4 10l4 4M4 10h9a3 3 0 0 1 3 3v3',
+    hand: 'M10 3.5v7M7 6v5M13 6.5v4.5M5 10.5v2a5 5 0 0 0 10 0v-2',
+    'circle-dot': 'M10 3.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13ZM10 9.2a.8.8 0 1 1 0 1.6.8.8 0 0 1 0-1.6Z',
+    tag: 'M3.5 10.5V4h6.5l6.5 6.5-6.5 6.5ZM7 7.2v.1',
+    hashtag: 'M7.5 4 6 16M14 4l-1.5 12M4 8h12M3.5 12.5h12',
+    window: 'M3.5 4.5h13v11h-13ZM3.5 8h13'
 };
 
 const MENU_ICON_ALIASES = {
@@ -188,12 +206,27 @@ const MENU_ICON_ALIASES = {
     pencil: 'pen', edit: 'pen', 'pen-to-square': 'pen', home: 'house', 'house-chimney': 'house',
     mobile: 'phone', 'mobile-screen': 'phone', dollar: 'money', 'dollar-sign': 'money', cash: 'money',
     wallet: 'money', 'money-bill': 'money', 'money-bill-wave': 'money', 'credit-card': 'money', bank: 'money',
-    time: 'clock', stopwatch: 'clock', hourglass: 'clock', notification: 'bell', view: 'eye',
+    time: 'clock', stopwatch: 'clock', notification: 'bell', view: 'eye',
+    'hourglass-half': 'hourglass', 'hourglass-start': 'hourglass', 'hourglass-end': 'hourglass',
     'circle-info': 'info', help: 'info', 'circle-question': 'info', question: 'info',
     'triangle-exclamation': 'warning', alert: 'warning', exclamation: 'warning', 'circle-exclamation': 'warning',
-    bars: 'list', menu: 'list', 'list-ul': 'list', 'magnifying-glass': 'search', 'flag-checkered': 'flag',
+    bars: 'list', menu: 'list', 'list-ul': 'list', 'align-left': 'list', 'magnifying-glass': 'search', 'flag-checkered': 'flag',
     music: 'volume', radio: 'volume', 'volume-high': 'volume', sound: 'volume', 'camera-retro': 'camera',
-    'door-open': 'door', 'door-closed': 'door', 'gas-pump': 'fuel', gas: 'fuel', 'arrow-right-to-bracket': 'arrow-right'
+    'door-open': 'door', 'door-closed': 'door', 'gas-pump': 'fuel', gas: 'fuel', 'arrow-right-to-bracket': 'arrow-right',
+    'chart-simple': 'chart', 'chart-bar': 'chart', 'chart-column': 'chart', 'bars-progress': 'chart',
+    eraser: 'broom', clean: 'broom', clear: 'broom',
+    comments: 'comment', 'comment-dots': 'comment', chat: 'comment', message: 'comment',
+    keypad: 'keyboard', terminal: 'keyboard',
+    earth: 'globe', 'earth-americas': 'globe', world: 'globe',
+    stop: 'square', 'circle-notch': 'spinner', loader: 'spinner', loading: 'spinner',
+    'forward-fast': 'forward', 'forward-step': 'forward', skip: 'forward', 'angles-right': 'forward',
+    'circle-play': 'play',
+    'arrows-up-down-left-right': 'arrows-move', 'up-down-left-right': 'arrows-move', move: 'arrows-move',
+    'arrow-turn-left': 'turn-left', reply: 'turn-left', undo: 'turn-left',
+    'hand-pointer': 'hand', 'hand-point-up': 'hand',
+    bullseye: 'circle-dot', 'dot-circle': 'circle-dot',
+    tags: 'tag', ticket: 'tag', label: 'tag',
+    'window-maximize': 'window'
 };
 
 function resolveMenuIcon(value) {

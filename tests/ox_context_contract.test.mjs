@@ -531,3 +531,112 @@ print('LUA_OX_CONTEXT_CONTRACT_PASS')
     assert.equal(result.status, 0, `Lua test failed:\nSTDOUT:\n${result.stdout}\nSTDERR:\n${result.stderr}`);
     assert.match(result.stdout, /LUA_OX_CONTEXT_CONTRACT_PASS/);
 });
+
+test('first render of menus and submenus assigns data-autofocus to the first actionable row instead of Back', () => {
+    const listeners = new Map();
+    const states = [];
+    let stateCursor = 0;
+    const win = {
+        CortexKit: { usePrefs: () => ({ showPercent: true, controlHints: true }) },
+        addEventListener: (name, fn) => listeners.set(name, fn),
+        removeEventListener: (name) => listeners.delete(name),
+        setTimeout: () => 0,
+        clearTimeout: () => {},
+        requestAnimationFrame: () => 0,
+        cancelAnimationFrame: () => {}
+    };
+    const ReactHarness = {
+        createElement: (type, props, ...children) => ({ type, props: props || {}, children: children.flat(Infinity) }),
+        useState: (init) => {
+            const slot = stateCursor++;
+            if (!(slot in states)) states[slot] = typeof init === 'function' ? init() : init;
+            return [states[slot], (next) => {
+                states[slot] = typeof next === 'function' ? next(states[slot]) : next;
+            }];
+        },
+        useEffect: (fn) => { fn(); },
+        useLayoutEffect: () => {},
+        useCallback: (fn) => fn,
+        useRef: (val) => ({ current: val })
+    };
+    Function('window', 'React', jsSource)(win, ReactHarness);
+    const Surface = win.CortexOxContext.Surface;
+
+    const flatten = (node) => {
+        if (!node || typeof node !== 'object') return [];
+        return [node, ...(node.children || []).flatMap(flatten)];
+    };
+    const render = () => {
+        stateCursor = 0;
+        return Surface();
+    };
+
+    // Initial mount registers message listener.
+    assert.equal(render(), null);
+    const onMessage = listeners.get('message');
+    assert.equal(typeof onMessage, 'function');
+
+    // Open parent menu with 6 options; render 1 must already mount with autofocus on option 0.
+    onMessage({
+        data: {
+            action: 'oxContextOpen',
+            data: {
+                id: 'parent_menu',
+                session: 's1',
+                revision: 1,
+                title: 'Parent',
+                options: Array.from({ length: 6 }, (_, i) => ({ title: `Parent ${i}`, event: `e:${i}` }))
+            }
+        }
+    });
+    const parentTree = render();
+    assert.ok(parentTree, 'panel must mount synchronously on first open render');
+    const parentRows = flatten(parentTree).filter(n => n.props?.role === 'option');
+    assert.equal(parentRows[0].props['data-autofocus'], 'true');
+
+    // Simulate user having navigated down to index 5 on the parent menu.
+    states[2] = { key: 'parent_menu:s1:1', options: states[0].options, index: 5 };
+
+    // Switch to a shorter submenu with a Back button and a readOnly summary row at index 0.
+    onMessage({
+        data: {
+            action: 'oxContextOpen',
+            data: {
+                id: 'sub_menu',
+                menu: 'parent_menu',
+                session: 's1',
+                revision: 2,
+                title: 'Submenu',
+                options: [
+                    { title: 'Summary', readOnly: true },
+                    { title: 'Run All', event: 'run:all' },
+                    { title: 'Single', event: 'run:one' }
+                ]
+            }
+        }
+    });
+    // Inspect BEFORE any post-render useEffect re-render: first render must autofocus row 1 ("Run All"), not Back.
+    const subTree = render();
+    const subNodes = flatten(subTree);
+    const backBtn = subNodes.find(n => n.props?.['aria-label'] === 'Back');
+    assert.ok(backBtn, 'submenu renders Back button');
+    assert.equal(backBtn.props['data-autofocus'], undefined);
+    const subRows = subNodes.filter(n => n.props?.role === 'option');
+    assert.equal(subRows[0].props['data-autofocus'], undefined, 'readOnly summary row must not take autofocus');
+    assert.equal(subRows[1].props['data-autofocus'], 'true', 'first actionable row must take autofocus on render 1');
+    assert.equal(subRows[1].props.tabIndex, 0);
+});
+
+test('common FontAwesome icon names resolve to Cortex SVG paths instead of single-letter monograms', () => {
+    const mod = loadOxContextModule();
+    for (const icon of [
+        'chart-simple', 'broom', 'comment-dots', 'keyboard', 'hourglass-half',
+        'bars-staggered', 'globe', 'square', 'spinner', 'forward',
+        'arrows-up-down-left-right', 'turn-left', 'hand', 'circle-dot',
+        'fa-solid fa-chart-simple', 'fas fa-hourglass-half'
+    ]) {
+        const resolved = mod.resolveIcon(icon);
+        assert.equal(resolved?.type, 'path', `expected SVG path for icon "${icon}", got ${JSON.stringify(resolved)}`);
+        assert.ok(typeof resolved.d === 'string' && resolved.d.length > 4);
+    }
+});
