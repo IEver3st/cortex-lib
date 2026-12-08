@@ -88,9 +88,12 @@ local function newEnv()
         clientEvents[#clientEvents + 1] = { name = name, target = target, args = { ... } }
     end
 
-    function env.exports(name, fn)
-        exported[name] = fn
-    end
+    -- Mirrors FiveM scheduler.lua: exports is a callable table (type == 'table', not 'function').
+    env.exports = setmetatable({}, {
+        __call = function(_, name, fn)
+            exported[name] = fn
+        end,
+    })
 
     function env.RegisterCommand(name, fn)
         commands[name] = fn
@@ -493,6 +496,12 @@ do
     notifyFn({ title = longTitle, description = 'x' })
     assert(#received[#received].title == 126, 'UTF-8 sequence not split mid-character')
 
+    -- Boolean false title/description treated as omitted (not literal "false"), mixed-case type & status fallback
+    notifyFn({ title = false, description = 'No title', type = 'Error' })
+    assert(received[#received].title == '' and received[#received].description == 'No title' and received[#received].type == 'error')
+    notifyFn({ title = 'Done', description = false, status = 'SUCCESS' })
+    assert(received[#received].title == 'Done' and received[#received].description == '' and received[#received].type == 'success')
+
     -- Net event from server.lua
     env.TriggerEvent('cortex-lib:oxbridge:notify', { title = 'QBX', description = 'Hello', type = 'warning' })
     assert(received[#received].title == 'QBX' and received[#received].type == 'warning')
@@ -845,6 +854,204 @@ do
     local report2 = env2.exported.oxBridgeStatus()
     assert(report2.externalBridge == true and report2.startOrder == 'deferred')
     assert(report2.surfaces.notify == 'cortex-oxbridge')
+    assert(report2.netHook.state == 'deferred' and report2.netHook.active == false)
 end
 
-io.write('oxbridge core: shared/hijack/icons/notify/textui/progress/server/status passed\n')
+-- ============================================================================
+-- 9. ox_lib_hook.lua: ox_lib:notify / ox_lib:defaultNotify / ox_lib:alertDialog
+-- ============================================================================
+do
+    -- Shared event bus between cortex-lib VM and ox_lib VM (simulating FiveM cross-resource events + funcrefs)
+    local env = newEnv()
+    local received, alerts, rawOxNotifies, rawOxDefaults, rawOxAlerts = {}, {}, {}, {}, {}
+
+    env.lib = {
+        notify = function(payload)
+            received[#received + 1] = payload
+            return payload.id
+        end,
+        alertDialog = function(payload)
+            alerts[#alerts + 1] = payload
+            return 'confirm', 'chosen'
+        end,
+    }
+
+    -- Wrap cross-resource callback args as FiveM Cfx funcref callable tables (type == 'table')
+    local function wrapFuncref(fn)
+        return setmetatable({ __cfx_functionReference = 'ref:' .. tostring(fn) }, {
+            __call = function(_, ...) return fn(...) end,
+        })
+    end
+
+    env.loadScript('oxbridge/shared.lua')
+    env.loadScript('oxbridge/hijack.lua')
+    env.loadScript('oxbridge/icons.lua')
+    env.loadScript('oxbridge/notify.lua')
+    env.loadScript('oxbridge/dialogs.lua')
+    env.loadScript('oxbridge/status.lua')
+
+    -- Build a separate ox_lib VM that loads oxbridge/ox_lib_hook.lua BEFORE notify.lua & alert.lua
+    local oxEnv = setmetatable({}, { __index = _G })
+    local oxPrinted = {}
+    oxEnv.lib = {}
+    function oxEnv.print(line) oxPrinted[#oxPrinted + 1] = tostring(line) end
+    function oxEnv.GetCurrentResourceName() return 'ox_lib' end
+    function oxEnv.GetResourceState(name) return env.GetResourceState(name) end
+    function oxEnv.AddEventHandler(name, fn)
+        return env.AddEventHandler(name, function(...)
+            local args = { ... }
+            for i = 1, #args do
+                if type(args[i]) == 'function' then args[i] = wrapFuncref(args[i]) end
+            end
+            return fn(table.unpack(args))
+        end)
+    end
+    function oxEnv.RegisterNetEvent(name, cb)
+        -- Mirrors FiveM scheduler.lua: RegisterNetEvent delegates cb to global AddEventHandler!
+        if cb then return oxEnv.AddEventHandler(name, cb) end
+    end
+    function oxEnv.TriggerEvent(name, ...) return env.TriggerEvent(name, ...) end
+    function oxEnv.SetTimeout(ms, fn) return env.SetTimeout(ms, fn) end
+    oxEnv.exports = setmetatable({}, {
+        __index = function(_, res)
+            assert(res == 'cortex-lib', 'unexpected export resource: ' .. tostring(res))
+            return setmetatable({}, {
+                __index = function(_, fnName)
+                    return function(_, ...)
+                        local target = env.exported[fnName]
+                        assert(target, 'missing export ' .. tostring(fnName))
+                        return target(...)
+                    end
+                end,
+            })
+        end,
+    })
+
+    -- Load hook FIRST inside ox_lib
+    local hookChunk, hookErr = loadfile('oxbridge/ox_lib_hook.lua', 't', oxEnv)
+    assert(hookChunk, 'loadfile ox_lib_hook.lua failed: ' .. tostring(hookErr))
+    hookChunk()
+
+    -- Now simulate ox_lib/resource/interface/client/notify.lua and alert.lua
+    oxEnv.lib.notify = function(d) rawOxNotifies[#rawOxNotifies + 1] = d end
+    oxEnv.lib.defaultNotify = function(d) rawOxDefaults[#rawOxDefaults + 1] = d end
+    oxEnv.lib.alertDialog = function(d, t) rawOxAlerts[#rawOxAlerts + 1] = { data = d, timeout = t } end
+    env.AddEventHandler('__cfx_export_ox_lib_notify', function(setCB) setCB(oxEnv.lib.notify) end)
+    env.AddEventHandler('__cfx_export_ox_lib_defaultNotify', function(setCB) setCB(oxEnv.lib.defaultNotify) end)
+    env.AddEventHandler('__cfx_export_ox_lib_alertDialog', function(setCB) setCB(oxEnv.lib.alertDialog) end)
+
+    -- Test 2-arg RegisterNetEvent (ox_lib:notify, ox_lib:alertDialog) AND split RegisterNetEvent + AddEventHandler (ox_lib:defaultNotify)
+    oxEnv.RegisterNetEvent('ox_lib:notify', oxEnv.lib.notify)
+    oxEnv.RegisterNetEvent('ox_lib:defaultNotify')
+    oxEnv.AddEventHandler('ox_lib:defaultNotify', oxEnv.lib.defaultNotify)
+    oxEnv.RegisterNetEvent('ox_lib:alertDialog', oxEnv.lib.alertDialog)
+
+    env.flushTimers()
+    env.TriggerEvent('onClientResourceStart', 'ox_lib')
+    assert(#env.printed == 0, 'no missing-hook warning when ox_lib_hook.lua is installed, got: ' .. tostring(env.printed[1]))
+    assert(#oxPrinted == 0, 'no warnings printed by ox_lib_hook.lua')
+
+    local report = env.exported.oxBridgeStatus()
+    assert(report.netHook.state == 'active' and report.netHook.active == true and report.netHook.late == false)
+    assert(report.netHook.events['ox_lib:notify'].hooked == true)
+    assert(report.netHook.events['ox_lib:defaultNotify'].hooked == true)
+    assert(report.netHook.events['ox_lib:alertDialog'].hooked == true)
+
+    -- 9a: Direct TriggerClientEvent('ox_lib:notify', ...) renders ONLY in Cortex (no double draw!)
+    env.TriggerEvent('ox_lib:notify', { description = 'You have discarded all items from your inventory.', type = 'inform' })
+    assert(#received == 1 and received[1].description == 'You have discarded all items from your inventory.' and received[1].type == 'info')
+    assert(#rawOxNotifies == 0, 'ox_lib notify suppressed when bridged')
+
+    -- 9b: Direct TriggerClientEvent('ox_lib:defaultNotify', ...) renders ONLY in Cortex
+    env.TriggerEvent('ox_lib:defaultNotify', { title = 'Inventory', description = 'Cleared', status = 'warning' })
+    assert(#received == 2 and received[2].title == 'Inventory' and received[2].type == 'warning')
+    assert(#rawOxDefaults == 0, 'ox_lib defaultNotify suppressed when bridged')
+
+    -- 9c: Direct TriggerClientEvent('ox_lib:alertDialog', ...) renders ONLY in Cortex
+    env.TriggerEvent('ox_lib:alertDialog', { header = 'Warning', content = 'Server notice', centered = true }, 5000)
+    assert(#alerts == 1 and alerts[1].header == 'Warning' and alerts[1].timeout == 5000)
+    assert(#rawOxAlerts == 0, 'ox_lib alertDialog suppressed when bridged')
+
+    -- 9d: Untranslatable duration falls back cleanly to raw ox_lib once
+    env.TriggerEvent('ox_lib:notify', { description = 'Too long', duration = 900000 })
+    assert(#received == 2 and #rawOxNotifies == 1 and rawOxNotifies[1].description == 'Too long')
+
+    -- 9e: cortex-lib:oxbridge:notify untranslatable fallback goes straight to raw ox_lib without re-entering net hook
+    local callsBefore = env.exported.oxBridgeStatus().netHook.events['ox_lib:notify'].calls
+    env.TriggerEvent('cortex-lib:oxbridge:notify', { description = 'Server too long', duration = 900000 })
+    assert(#rawOxNotifies == 2 and rawOxNotifies[2].description == 'Server too long')
+    assert(env.exported.oxBridgeStatus().netHook.events['ox_lib:notify'].calls == callsBefore, 'no re-entry into net hook')
+
+    -- 9f: Disabling notify via convar routes ox_lib:notify back to raw ox_lib
+    env.convars.cortex_ox_replace = 'progress'
+    env.TriggerEvent('ox_lib:notify', { description = 'Back to ox', type = 'info' })
+    assert(#rawOxNotifies == 3 and rawOxNotifies[3].description == 'Back to ox')
+    env.TriggerEvent('ox_lib:alertDialog', { header = 'Ox Alert', content = 'Raw' })
+    assert(#rawOxAlerts == 1 and rawOxAlerts[1].data.header == 'Ox Alert')
+    env.convars.cortex_ox_replace = 'all'
+
+    -- 9g: Stopping cortex-lib transparently restores raw ox_lib
+    env.resourceStates['cortex-lib'] = 'stopped'
+    env.TriggerEvent('ox_lib:notify', { description = 'Cortex stopped' })
+    assert(#rawOxNotifies == 4 and rawOxNotifies[4].description == 'Cortex stopped')
+    env.resourceStates['cortex-lib'] = 'started'
+
+    -- 9h: /cortexox prints net events cleanly with no color leak
+    env.commands.cortexox()
+    assertNoColorLeak(env.printed)
+    local sawHookLine = false
+    for _, line in ipairs(env.printed) do
+        if line:find('hooked via ox_lib_hook.lua', 1, true) then sawHookLine = true end
+    end
+    assert(sawHookLine, '/cortexox prints active net hook status')
+
+    -- 9i: Late-loaded ox_lib_hook.lua warns and reports late = true
+    local lateEnv = newEnv()
+    lateEnv.lib = { notify = function(p) return p.id end }
+    lateEnv.loadScript('oxbridge/shared.lua')
+    lateEnv.loadScript('oxbridge/hijack.lua')
+    lateEnv.loadScript('oxbridge/notify.lua')
+    lateEnv.loadScript('oxbridge/status.lua')
+
+    local lateOx = setmetatable({}, { __index = _G })
+    local lateOxPrinted = {}
+    lateOx.lib = { notify = function() end } -- already loaded before hook!
+    function lateOx.print(line) lateOxPrinted[#lateOxPrinted + 1] = tostring(line) end
+    function lateOx.GetCurrentResourceName() return 'ox_lib' end
+    function lateOx.GetResourceState(name) return lateEnv.GetResourceState(name) end
+    function lateOx.AddEventHandler(name, fn) return lateEnv.AddEventHandler(name, fn) end
+    function lateOx.RegisterNetEvent(name, cb) if cb then return lateEnv.AddEventHandler(name, cb) end end
+    function lateOx.TriggerEvent(name, ...) return lateEnv.TriggerEvent(name, ...) end
+    function lateOx.SetTimeout(ms, fn) return lateEnv.SetTimeout(ms, fn) end
+    assert(loadfile('oxbridge/ox_lib_hook.lua', 't', lateOx))()
+    assert(#lateOxPrinted == 1 and lateOxPrinted[1]:find('above client_scripts', 1, true))
+    assertNoColorLeak(lateOxPrinted)
+    local lateReport = lateEnv.exported.oxBridgeStatus()
+    assert(lateReport.netHook.state == 'late' and lateReport.netHook.late == true and lateReport.netHook.active == false)
+
+    -- 9j: Missing hook prints startup tip once when ox_lib starts without hook
+    local missEnv = newEnv()
+    missEnv.lib = { notify = function(p) return p.id end }
+    missEnv.loadScript('oxbridge/shared.lua')
+    missEnv.loadScript('oxbridge/hijack.lua')
+    missEnv.loadScript('oxbridge/notify.lua')
+    missEnv.loadScript('oxbridge/status.lua')
+    missEnv.AddEventHandler('__cfx_export_ox_lib_notify', function(setCB) setCB(function() end) end)
+    missEnv.AddEventHandler('__cfx_export_ox_lib_defaultNotify', function(setCB) setCB(function() end) end)
+    missEnv.TriggerEvent('onClientResourceStart', 'ox_lib')
+    assert(#missEnv.printed == 1 and missEnv.printed[1]:find('ox_lib_hook.lua', 1, true), 'missing hook tip logged once')
+    assertNoColorLeak(missEnv.printed)
+    local missReport = missEnv.exported.oxBridgeStatus()
+    assert(missReport.netHook.state == 'missing' and missReport.netHook.active == false)
+
+    -- 9k: Non-ox_lib resource loading ox_lib_hook.lua is a safe no-op
+    local otherEnv = setmetatable({}, { __index = _G })
+    local otherWrapped = false
+    function otherEnv.GetCurrentResourceName() return 'my_script' end
+    function otherEnv.AddEventHandler() otherWrapped = true end
+    function otherEnv.RegisterNetEvent() otherWrapped = true end
+    assert(loadfile('oxbridge/ox_lib_hook.lua', 't', otherEnv))()
+    assert(otherWrapped == false, 'ox_lib_hook.lua no-ops outside ox_lib')
+end
+
+io.write('oxbridge core: shared/hijack/icons/notify/textui/progress/server/status/hook passed\n')

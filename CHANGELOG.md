@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.3.0 (2026-12-08)
+
+### Added
+- Automatic ox_lib net-event hook (oxbridge/ox_lib_hook.lua): add client_script '@cortex-lib/oxbridge/ox_lib_hook.lua' above client_scripts in ox_lib/fxmanifest.lua to route direct server TriggerClientEvent('ox_lib:notify', ...), ox_lib:defaultNotify, and ox_lib:alertDialog events (such as ox_inventory, ox_fuel, qbx_core commands, and txAdmin) through Cortex with automatic fallback when disabled or stopped.
+- /cortexox and oxBridgeStatus() now report net-event hook status (active, missing, or loaded late) plus per-event call and fallback counters, with a one-time startup tip if ox_lib starts without the hook.
+
+### Fixed
+- Bridged ox_lib notifications now treat false title/description fields as omitted rather than rendering literal 'false', match notification types case-insensitively, honor status fallbacks on lib.notify, and avoid re-entering the net hook when server-bridged notifications fall back to ox_lib.
+
 ## 4.2.0 (2026-12-07)
 
 ### Added
@@ -10,8 +19,11 @@
 - Deployables: a vehicle's built-in unit (a rear command tray, for example) that every player sees slide out and stow, run by cortex-lib alone. On foot, walk to the unit and hold `G`; the driver finds Deploy and Stow under Actions (`M`). The server checks every request (on foot: reach, speed, locks and keys; the driver always can) and late joiners see the unit where it was left. `deployables/config.lua` lists the models; it ships with the GSD Drone Tahoe (`GSD25DroneTahoe`), which opens its trunk before the unit slides out and shuts it after it stows. Other resources read and set it through `getVehicleDeployable`, `setVehicleDeployable`, `getVehicleDeployed` and `setVehicleDeployed`. cortex-hud 3.0.0 and older still show their own Roof control on these vehicles, which this module undoes; update cortex-hud to the next version. See [API reference](docs/api.md#deployables).
 - Settings, Progress: players choose where progress bars and circles sit (bottom, middle or top), whether every action shows as a bar or a circle, and how large they are. All three default to what each script asked for.
 - Settings fields accept `category` (`interface`, `notifications`, `prompts`, `progress` or `map`), so a settings host can list a script's setting in the tab players expect instead of under Scripts.
+- Menu, radial and action context cleanup & collaboration: `lib.unregisterMenu`, `lib.clearMenus`, `lib.unregisterRadial`, `lib.clearRadials`, opt-in `unregisterOnClose = true` on `registerMenu` / `registerRadial` / `registerActionContext`, per-open `lib.showMenu(id, startIndex)` override, radial submenu targeting (`addRadialItem` / `removeRadialItem` / `clearRadialItems` with `parentMenuId`), and `shared = true` cross-resource submenus with automatic `onResourceStop` contributor cleanup.
+- TextUI: `lib.isTextUIOpen()` returning `boolean, string?`, raised `opts.icon` limit to 128 bytes, and shared Cortex/Font Awesome SVG glyph fallback.
 
 ### Fixed
+- Menus, radials, dialogs and action contexts can now open while another script (such as an inventory) holds NUI focus, and restore `SetNuiFocusKeepInput` cleanly when closed; raised menu/root radial registry caps (`MAX_MENUS = 256`, `MAX_ROOT_ITEMS = 64`).
 - Menu and action context icons: unknown Font Awesome class strings (such as `fa-solid fa-siren-on`) now derive their fallback monogram from the icon name instead of the `fa-` style prefix.
 
 ## 4.1.0 (2026-11-23)

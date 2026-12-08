@@ -548,7 +548,29 @@ local function closeInputDialog()
     return hideFn()
 end
 
+local function handleNetAlert(data, timeout)
+    if type(OxBridge.recordNetCall) == 'function' then OxBridge.recordNetCall('ox_lib:alertDialog') end
+    if not OxBridge.ready('alert') then
+        if type(OxBridge.recordNetFallback) == 'function' then OxBridge.recordNetFallback('ox_lib:alertDialog') end
+        return false
+    end
+    local alertFn = lib and rawget(lib, 'alertDialog')
+    if type(alertFn) ~= 'function' then
+        if type(OxBridge.recordNetFallback) == 'function' then OxBridge.recordNetFallback('ox_lib:alertDialog') end
+        return false
+    end
+    alertDialog(data, timeout)
+    return true
+end
+
 OxBridge.define('alert', 'alertDialog', alertDialog)
 OxBridge.define('alert', 'closeAlertDialog', closeAlertDialog)
 OxBridge.define('input', 'inputDialog', inputDialog)
 OxBridge.define('input', 'closeInputDialog', closeInputDialog)
+
+if type(OxBridge.defineNetEvent) == 'function' then
+    OxBridge.defineNetEvent('alert', 'ox_lib:alertDialog')
+end
+if exports then
+    exports('_oxBridgeNetAlert', handleNetAlert)
+end

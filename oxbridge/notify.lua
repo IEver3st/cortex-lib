@@ -15,7 +15,7 @@ local function isFinite(value)
 end
 
 local function text(value, limit)
-    if value == nil then return '' end
+    if value == nil or value == false then return '' end
     local kind = type(value)
     if kind == 'number' then
         if not isFinite(value) then return nil end
@@ -24,6 +24,11 @@ local function text(value, limit)
     if kind == 'boolean' then return tostring(value) end
     if kind ~= 'string' or value:find('\0', 1, true) then return nil end
     return clip(value, limit)
+end
+
+local function resolveType(notifyType)
+    if type(notifyType) ~= 'string' then return 'info' end
+    return TYPES[notifyType:lower()] or 'info'
 end
 
 local function soundName(value)
@@ -97,7 +102,7 @@ local function translate(data, notifyType)
         title = title,
         description = description,
         duration = math.floor(duration),
-        type = TYPES[notifyType] or 'info',
+        type = resolveType(notifyType),
         showDuration = data.showDuration ~= false,
         sound = noticeSound,
     }
@@ -116,20 +121,53 @@ local function draw(data, notifyType)
 end
 
 local function notify(data)
-    if OxBridge.ready('notify') and draw(data, type(data) == 'table' and data.type or nil) then return end
+    if OxBridge.ready('notify') and draw(data, type(data) == 'table' and (data.type or data.status) or nil) then return end
     return OxBridge.fallback('notify', data)
 end
 
 local function defaultNotify(data)
-    if OxBridge.ready('notify') and draw(data, type(data) == 'table' and data.status or nil) then return end
+    if OxBridge.ready('notify') and draw(data, type(data) == 'table' and (data.status or data.type) or nil) then return end
     return OxBridge.fallback('defaultNotify', data)
+end
+
+local function handleNetNotify(data)
+    if type(OxBridge.recordNetCall) == 'function' then OxBridge.recordNetCall('ox_lib:notify') end
+    if OxBridge.ready('notify') and draw(data, type(data) == 'table' and (data.type or data.status) or nil) then
+        return true
+    end
+    if type(OxBridge.recordNetFallback) == 'function' then OxBridge.recordNetFallback('ox_lib:notify') end
+    return false
+end
+
+local function handleNetDefaultNotify(data)
+    if type(OxBridge.recordNetCall) == 'function' then OxBridge.recordNetCall('ox_lib:defaultNotify') end
+    if OxBridge.ready('notify') and draw(data, type(data) == 'table' and (data.status or data.type) or nil) then
+        return true
+    end
+    if type(OxBridge.recordNetFallback) == 'function' then OxBridge.recordNetFallback('ox_lib:defaultNotify') end
+    return false
 end
 
 OxBridge.define('notify', 'notify', notify)
 OxBridge.define('notify', 'defaultNotify', defaultNotify)
 
+if type(OxBridge.defineNetEvent) == 'function' then
+    OxBridge.defineNetEvent('notify', 'ox_lib:notify')
+    OxBridge.defineNetEvent('notify', 'ox_lib:defaultNotify')
+end
+if exports then
+    exports('_oxBridgeNetNotify', handleNetNotify)
+    exports('_oxBridgeNetDefaultNotify', handleNetDefaultNotify)
+end
+
 RegisterNetEvent('cortex-lib:oxbridge:notify', function(data)
     if type(data) ~= 'table' then return end
-    if OxBridge.enabled('notify') and draw(data, data.type) then return end
+    if OxBridge.enabled('notify') then
+        if draw(data, data.type or data.status) then return end
+        if OxBridge.oxPresent() and OxBridge.original('notify') then
+            OxBridge.fallback('notify', data)
+            return
+        end
+    end
     TriggerEvent('ox_lib:notify', data)
 end)

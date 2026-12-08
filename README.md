@@ -2,7 +2,7 @@
 
 Shared UI and Lua utilities for FiveM resources, maintained by Ever3st and GSD Modifications.
 
-[![Version 4.2.0](https://img.shields.io/badge/version-4.2.0-blue?style=flat-square)](https://github.com/IEver3st/cortex-lib/releases)
+[![Version 4.3.0](https://img.shields.io/badge/version-4.3.0-blue?style=flat-square)](https://github.com/IEver3st/cortex-lib/releases)
 ![Cortex Lib: menus, radial menus and interaction prompts](https://raw.githubusercontent.com/IEver3st/cortex-lib/main/marketing/2026-09-27/final/01-cortex-lib.png)
 
 **[Download cortex-lib.zip](https://github.com/IEver3st/cortex-lib/releases/latest/download/cortex-lib.zip)** · [Release notes](https://github.com/IEver3st/cortex-lib/releases) · [API reference](https://github.com/IEver3st/cortex-lib/blob/main/docs/api.md) · [Report a problem](https://github.com/IEver3st/cortex-lib/issues)
@@ -112,7 +112,15 @@ ensure cortex-lib
 ensure ox_lib
 ```
 
-When `ox_lib` is installed on the server, `cortex-lib` automatically renders `ox_lib` notifications (`lib.notify`, `exports.qbx_core:Notify`), progress bars and circles, text UI, alert dialogs, input dialogs, context menus, list menus, radial menus, and skill checks in Cortex's design without modifying `ox_lib` or any third-party script. Start `ensure cortex-lib` before `ensure ox_lib` so every script's very first call renders in Cortex; run `/cortexox` in F8 to inspect live bridge status. Direct `TriggerClientEvent('ox_lib:notify', ...)` server events still draw in `ox_lib`. If the legacy standalone `cortex-oxbridge` resource is still started, `cortex-lib` automatically yields to it so both never conflict.
+When `ox_lib` is installed on the server, `cortex-lib` automatically renders `ox_lib` notifications (`lib.notify`, `exports.qbx_core:Notify`), progress bars and circles, text UI, alert dialogs, input dialogs, context menus, list menus, radial menus, and skill checks in Cortex's design without modifying third-party scripts. Start `ensure cortex-lib` before `ensure ox_lib` so every script's very first call renders in Cortex; run `/cortexox` in F8 to inspect live bridge status. If the legacy standalone `cortex-oxbridge` resource is still started, `cortex-lib` automatically yields to it so both never conflict.
+
+To also route direct server `TriggerClientEvent('ox_lib:notify', ...)`, `TriggerClientEvent('ox_lib:defaultNotify', ...)`, and `TriggerClientEvent('ox_lib:alertDialog', ...)` events (used by `ox_inventory`, `ox_fuel`, `qbx_core` commands, and other server scripts) through Cortex instead of `ox_lib`, add one line directly above `client_scripts` in `ox_lib/fxmanifest.lua`:
+
+```lua
+client_script '@cortex-lib/oxbridge/ox_lib_hook.lua'
+```
+
+`/cortexox` confirms whether the hook is active (`net events: hooked via ox_lib_hook.lua`). When `cortex-lib` is stopped or `cortex_ox_replace` disables a surface, the hook transparently falls back to `ox_lib`.
 
 On start the server console prints the installed and latest versions and the Cortex banner, then `[Cortex] Up to date!` or `[Cortex] Update available: <version>` followed by `Update now at https://gsdmods.com/scripts`. It makes one request to the GitHub API per start and never downloads or changes files. Setting the convar to `0` skips the request and the banner.
 

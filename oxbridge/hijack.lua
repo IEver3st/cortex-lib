@@ -1,8 +1,11 @@
 local RESOURCE = GetCurrentResourceName()
 local entries, order = {}, {}
+local netEntries, netOrder = {}, {}
 local capturing, probing = false, nil
 local anonymous = 0
 local lateTipLogged = false
+local hookTipLogged = false
+local hookInfo = { active = false, late = false, events = {} }
 
 local function eventName(name)
     return ('__cfx_export_ox_lib_%s'):format(name)
@@ -105,8 +108,95 @@ function OxBridge.probeAll(announceLate)
         lateTipLogged = true
         print("^3[cortex-lib]^7 Started after ox_lib. Put 'ensure cortex-lib' before 'ensure ox_lib' in server.cfg so every script's first call also uses Cortex.^7")
     end
+    OxBridge.probeHook(announceLate)
     return late
 end
+
+local function applyHookInfo(info)
+    if type(info) ~= 'table' then return end
+    local events = {}
+    if type(info.events) == 'table' then
+        for name, value in pairs(info.events) do
+            if value == true then events[name] = true end
+        end
+    end
+    hookInfo = {
+        active = info.active == true,
+        late = info.late == true,
+        events = events,
+    }
+end
+
+function OxBridge.defineNetEvent(surface, name)
+    local existing = netEntries[name]
+    if existing then
+        existing.surface = surface
+        return
+    end
+    netEntries[name] = {
+        surface = surface,
+        name = name,
+        calls = 0,
+        fallbacks = 0,
+    }
+    netOrder[#netOrder + 1] = name
+end
+
+function OxBridge.recordNetCall(name)
+    local entry = netEntries[name]
+    if entry then entry.calls = entry.calls + 1 end
+end
+
+function OxBridge.recordNetFallback(name)
+    local entry = netEntries[name]
+    if entry then entry.fallbacks = entry.fallbacks + 1 end
+end
+
+function OxBridge.netEntries()
+    local list = {}
+    for _, name in ipairs(netOrder) do list[#list + 1] = netEntries[name] end
+    return list
+end
+
+function OxBridge.netHook()
+    local events = {}
+    for name, value in pairs(hookInfo.events) do events[name] = value end
+    return {
+        active = hookInfo.active,
+        late = hookInfo.late,
+        events = events,
+    }
+end
+
+function OxBridge.probeHook(announceMissing)
+    hookInfo = { active = false, late = false, events = {} }
+    if not OxBridge.oxPresent() then return OxBridge.netHook() end
+    pcall(TriggerEvent, 'cortex-lib:oxbridge:hookProbe', function(info)
+        applyHookInfo(info)
+    end)
+    if announceMissing and #netOrder > 0 and not hookInfo.active and not hookTipLogged and not OxBridge.externalBridgeActive() then
+        local anyEnabled = false
+        for _, name in ipairs(netOrder) do
+            if OxBridge.enabled(netEntries[name].surface) then
+                anyEnabled = true
+                break
+            end
+        end
+        if anyEnabled then
+            hookTipLogged = true
+            if hookInfo.late then
+                print("^3[cortex-lib]^7 ox_lib_hook.lua loaded after ox_lib's client scripts. Move client_script '@cortex-lib/oxbridge/ox_lib_hook.lua' above client_scripts in ox_lib/fxmanifest.lua.^7")
+            else
+                print("^3[cortex-lib]^7 Direct TriggerClientEvent('ox_lib:notify', ...) events still draw in ox_lib. Add client_script '@cortex-lib/oxbridge/ox_lib_hook.lua' above client_scripts in ox_lib/fxmanifest.lua to route them through Cortex.^7")
+            end
+        end
+    end
+    return OxBridge.netHook()
+end
+
+AddEventHandler('cortex-lib:oxbridge:hookReady', function(info)
+    applyHookInfo(info)
+end)
 
 function OxBridge.entries()
     local list = {}
@@ -131,7 +221,11 @@ end)
 
 AddEventHandler('onClientResourceStop', function(resource)
     if resource == RESOURCE then return end
-    if resource == 'ox_lib' then lateTipLogged = false end
+    if resource == 'ox_lib' then
+        lateTipLogged = false
+        hookTipLogged = false
+        hookInfo = { active = false, late = false, events = {} }
+    end
     for _, entry in pairs(entries) do
         if resource == 'ox_lib' then
             entry.original = nil
@@ -148,6 +242,7 @@ end)
 AddEventHandler('onClientResourceStart', function(resource)
     if resource ~= 'ox_lib' then return end
     lateTipLogged = false
+    hookTipLogged = false
     for _, entry in pairs(entries) do
         entry.original = nil
     end

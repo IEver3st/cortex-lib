@@ -3,7 +3,7 @@ game 'gta5'
 
 name 'cortex-lib'
 author 'GSDMODS/CORTEX'
-version '4.2.0'
+version '4.3.0'
 cortex_placement_api '1'
 -- Consumers read this to skip registering their own key for Settings.
 cortex_settings_key '1'
@@ -60,6 +60,7 @@ ui_page 'ui/index.html'
 files {
     'init.lua',
     'presentation-client.lua',
+    'oxbridge/ox_lib_hook.lua',
     'ui/dynamic-layout.js',
     'ui/dynamic-ui.js',
     'ui/dynamic-ui.css',
