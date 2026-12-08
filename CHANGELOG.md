@@ -1,5 +1,19 @@
 # Changelog
 
+## 4.2.0 (2026-12-07)
+
+### Added
+- Automatic `ox_lib` UI replacement: when `ox_lib` is running, `cortex-lib` automatically renders all 9 `ox_lib` UI surfaces (`notify`, `progress`, `textui`, `alert`, `input`, `context`, `menu`, `radial`, `skillcheck`) in Cortex UI with no edits to `ox_lib` or third-party scripts. Start `cortex-lib` before `ox_lib` so it wins on the first call; configure with `setr cortex_ox_replace "all"` (or `off`, or a comma list of surfaces), rebind the bridged radial key with `setr cortex_ox_radial_key "F1"`, and inspect live status with `/cortexox`. Verified live in game across all 9 surfaces with zero fallbacks.
+- Action Context Menu (`lib.registerActionContext`, `lib.showActionContext`, `lib.hideActionContext`, `lib.getOpenActionContext`, `lib.unregisterActionContext`, `lib.clearActionContexts`): right-anchored Cortex slip with adjacent metadata/image preview panel, submenus, Back navigation, progress bars, inline markdown and disabled/read-only rows.
+- Dialogs (`lib.contextMenu` / `lib.alertDialog`): expanded to cover every `ox_lib` field type (`input`, `number`, `checkbox`, `select`, `multi-select`, `slider`, `color`, `date`, `date-range`, `time`, `textarea`), safe inline markdown in alert copy, alert sizing/overflow options and `lib.closeAlertDialog`.
+- Multi-stage radial skill checks (`stages` array, 1–16 stages with per-stage key, speed and target zone, stage counter and pips), plus `lib.skillCheckActive()` and `lib.cancelSkillCheck()`.
+- Deployables: a vehicle's built-in unit (a rear command tray, for example) that every player sees slide out and stow, run by cortex-lib alone. On foot, walk to the unit and hold `G`; the driver finds Deploy and Stow under Actions (`M`). The server checks every request (on foot: reach, speed, locks and keys; the driver always can) and late joiners see the unit where it was left. `deployables/config.lua` lists the models; it ships with the GSD Drone Tahoe (`GSD25DroneTahoe`), which opens its trunk before the unit slides out and shuts it after it stows. Other resources read and set it through `getVehicleDeployable`, `setVehicleDeployable`, `getVehicleDeployed` and `setVehicleDeployed`. cortex-hud 3.0.0 and older still show their own Roof control on these vehicles, which this module undoes; update cortex-hud to the next version. See [API reference](docs/api.md#deployables).
+- Settings, Progress: players choose where progress bars and circles sit (bottom, middle or top), whether every action shows as a bar or a circle, and how large they are. All three default to what each script asked for.
+- Settings fields accept `category` (`interface`, `notifications`, `prompts`, `progress` or `map`), so a settings host can list a script's setting in the tab players expect instead of under Scripts.
+
+### Fixed
+- Menu and action context icons: unknown Font Awesome class strings (such as `fa-solid fa-siren-on`) now derive their fallback monogram from the icon name instead of the `fa-` style prefix.
+
 ## 4.1.0 (2026-11-23)
 
 ### Added

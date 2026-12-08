@@ -1,6 +1,6 @@
 local CURRENT_RESOURCE = GetCurrentResourceName()
-local MAX_ROOT_ITEMS = 32
-local MAX_MENUS = 32
+local MAX_ROOT_ITEMS = 64
+local MAX_MENUS = 256
 local MAX_MENU_ITEMS = 32
 local MAX_TRAIL_LABEL = 64
 local ROOT_SENTINEL = {}
@@ -15,9 +15,11 @@ local historyMeta = {}
 local currentRadial = nil
 local currentOwner = nil
 local currentSession = nil
+local sessionMenus = {}
 local transitionRevision = 0
 local fallbackGeneration = 0
 local controlThreadActive = false
+local bridgeHandlers = nil
 local clearOpenRadial
 
 local function setRadialPeek(active)
@@ -76,6 +78,21 @@ local function validConfirm(value)
     return value == nil or type(value) == 'boolean' or boundedString(value, 128, true)
 end
 
+local function safeIconImage(value)
+    if not boundedString(value, 512, false) then return false end
+    if value:find('[%s"\'<>\\]') or value:find('%c') then return false end
+    local resource, path = value:match('^nui://([%w_%-]+)/([^%?&#]+)$')
+    if resource then
+        return path ~= '' and not path:find('..', 1, true) and path:sub(1, 1) ~= '/'
+    end
+    return value:match('^https://[%w%.%-]+') ~= nil
+end
+
+local function validIconSize(value)
+    return value == nil
+        or (type(value) == 'number' and value == value and value ~= math.huge and value ~= -math.huge and value >= 8 and value <= 64)
+end
+
 local function validateItems(items, maxItems)
     if not isDenseArray(items, maxItems) then return false, 'invalid_items' end
 
@@ -87,6 +104,9 @@ local function validateItems(items, maxItems)
             or seen[item.id]
             or not boundedString(item.label, 128, false)
             or (item.icon ~= nil and not boundedString(item.icon, 128, true))
+            or (item.iconImage ~= nil and not safeIconImage(item.iconImage))
+            or not validIconSize(item.iconWidth)
+            or not validIconSize(item.iconHeight)
             or (item.iconColor ~= nil and not safeColor(item.iconColor))
             or (item.description ~= nil and not boundedString(item.description, 256, true))
             or (item.disabled ~= nil and type(item.disabled) ~= 'boolean')
@@ -105,7 +125,7 @@ local function validateItems(items, maxItems)
 end
 
 local function acquireModal(owner)
-    if type(lib._acquireModal) == 'function' then return lib._acquireModal('radial', owner) end
+    if type(lib._acquireModal) == 'function' then return lib._acquireModal('radial', owner, true) end
     fallbackGeneration = fallbackGeneration + 1
     return fallbackGeneration
 end
@@ -146,6 +166,9 @@ local function sanitizeItem(item)
         id = item.id,
         label = item.label,
         icon = item.icon,
+        iconImage = item.iconImage,
+        iconWidth = item.iconWidth,
+        iconHeight = item.iconHeight,
         iconColor = item.iconColor,
         description = item.description,
         disabled = item.disabled,
@@ -161,6 +184,9 @@ local function copyStoredItem(item, owner)
         id = item.id,
         label = item.label,
         icon = item.icon,
+        iconImage = item.iconImage,
+        iconWidth = item.iconWidth,
+        iconHeight = item.iconHeight,
         iconColor = item.iconColor,
         description = item.description,
         disabled = item.disabled,
@@ -215,7 +241,7 @@ local function buildTrail()
 end
 
 local function refreshRadial()
-    if not isOpen then return end
+    if not isOpen or bridgeHandlers ~= nil then return end
     SendNUIMessage({
         action = 'radialRefresh',
         data = {
@@ -272,62 +298,105 @@ local function startControlThread()
     end)
 end
 
-local function addRadialItem(items)
+local function addRadialItem(items, parentMenuId)
     if type(items) == 'table' and items.id ~= nil then items = { items } end
 
-    local valid, err = validateItems(items, MAX_ROOT_ITEMS)
+    local owner = getInvokingOwner()
+    local targetList = menuItems
+    local maxItems = MAX_ROOT_ITEMS
+    local targetMenuId = nil
+    if parentMenuId ~= nil then
+        if not boundedString(parentMenuId, 64, false) then return false, 'invalid_menu' end
+        local targetMenu = menus[parentMenuId]
+        if not targetMenu then return false, 'menu_not_found' end
+        if targetMenu.owner ~= owner and targetMenu.shared ~= true then return false, 'owned_by_other_resource' end
+        targetList = targetMenu.items
+        maxItems = MAX_MENU_ITEMS
+        targetMenuId = parentMenuId
+    end
+
+    local valid, err = validateItems(items, maxItems)
     if not valid then
         if err == 'invalid_item' then error('lib.addRadialItem: invalid or duplicate item') end
         return false, err
     end
 
-    local owner = getInvokingOwner()
     local indexes = {}
-    for index = 1, #menuItems do indexes[menuItems[index].id] = index end
+    for index = 1, #targetList do indexes[targetList[index].id] = index end
 
     local additions = 0
     for index = 1, #items do
         local existingIndex = indexes[items[index].id]
-        local existing = existingIndex and menuItems[existingIndex] or nil
+        local existing = existingIndex and targetList[existingIndex] or nil
         if existing and existing._owner ~= owner then return false, 'owned_by_other_resource' end
         if not existing then additions = additions + 1 end
     end
-    if #menuItems + additions > MAX_ROOT_ITEMS then return false, 'capacity_exceeded' end
+    if #targetList + additions > maxItems then return false, 'capacity_exceeded' end
 
     for index = 1, #items do
         local item = items[index]
         local stored = copyStoredItem(item, owner)
         local existingIndex = indexes[item.id]
         if existingIndex then
-            menuItems[existingIndex] = stored
+            targetList[existingIndex] = stored
         else
-            menuItems[#menuItems + 1] = stored
-            indexes[item.id] = #menuItems
+            targetList[#targetList + 1] = stored
+            indexes[item.id] = #targetList
         end
     end
 
-    refreshRadial()
+    if isOpen and bridgeHandlers == nil and currentRadial == targetMenuId then
+        refreshRadial()
+    end
+    return true
 end
 
-local function removeRadialItem(id)
+local function removeRadialItem(id, parentMenuId)
     local owner = getInvokingOwner()
-    for index = #menuItems, 1, -1 do
-        if menuItems[index].id == id then
-            if menuItems[index]._owner ~= owner then return false end
-            table.remove(menuItems, index)
-            refreshRadial()
+    local targetList = menuItems
+    local targetMenu = nil
+    local targetMenuId = nil
+    if parentMenuId ~= nil then
+        if not boundedString(parentMenuId, 64, false) then return false end
+        targetMenu = menus[parentMenuId]
+        if not targetMenu then return false end
+        targetList = targetMenu.items
+        targetMenuId = parentMenuId
+    end
+
+    for index = #targetList, 1, -1 do
+        if targetList[index].id == id then
+            if targetList[index]._owner ~= owner and (not targetMenu or targetMenu.owner ~= owner) then return false end
+            table.remove(targetList, index)
+            if isOpen and bridgeHandlers == nil and currentRadial == targetMenuId then
+                refreshRadial()
+            end
             return true
         end
     end
     return false
 end
 
-local function clearRadialItems()
+local function clearRadialItems(parentMenuId)
     local owner = getInvokingOwner()
-    for index = #menuItems, 1, -1 do
-        if menuItems[index]._owner == owner then table.remove(menuItems, index) end
+    local targetList = menuItems
+    local targetMenuId = nil
+    if parentMenuId ~= nil then
+        if not boundedString(parentMenuId, 64, false) then return false end
+        local targetMenu = menus[parentMenuId]
+        if not targetMenu then return false end
+        if targetMenu.owner ~= owner and targetMenu.shared ~= true then return false end
+        targetList = targetMenu.items
+        targetMenuId = parentMenuId
     end
-    refreshRadial()
+
+    for index = #targetList, 1, -1 do
+        if targetList[index]._owner == owner then table.remove(targetList, index) end
+    end
+    if isOpen and bridgeHandlers == nil and currentRadial == targetMenuId then
+        refreshRadial()
+    end
+    return true
 end
 
 local function registerRadial(data)
@@ -342,6 +411,12 @@ local function registerRadial(data)
     end
     if data.title ~= nil and not boundedString(data.title, 64, true) then
         return false, 'invalid_title'
+    end
+    if data.shared ~= nil and type(data.shared) ~= 'boolean' then
+        return false, 'invalid_shared'
+    end
+    if data.unregisterOnClose ~= nil and type(data.unregisterOnClose) ~= 'boolean' then
+        return false, 'invalid_unregister_on_close'
     end
 
     local valid, err = validateItems(data.items or {}, MAX_MENU_ITEMS)
@@ -361,28 +436,106 @@ local function registerRadial(data)
         items = items,
         appearance = data.appearance,
         releaseSelect = data.releaseSelect == true,
+        shared = data.shared == true,
+        unregisterOnClose = data.unregisterOnClose == true,
         title = data.title ~= '' and data.title or nil,
     }
-    if isOpen and currentRadial == data.id then
-        local session = clearOpenRadial(true, true)
+    if isOpen and bridgeHandlers == nil and currentRadial == data.id then
+        local session = clearOpenRadial(true, true, 'replaced', true)
         if session then releaseModal(session) end
     end
+    return true
 end
 
-clearOpenRadial = function(sendMessage, instant)
+local function pruneHistory(removedIds)
+    local changed = false
+    for index = #menuHistory, 1, -1 do
+        local entry = menuHistory[index]
+        if entry ~= ROOT_SENTINEL and removedIds[entry] then
+            table.remove(menuHistory, index)
+            table.remove(historyMeta, index)
+            changed = true
+        end
+    end
+    return changed
+end
+
+local function unregisterRadial(id)
+    if not boundedString(id, 64, false) then return false end
+    local owner = getInvokingOwner()
+    local menu = menus[id]
+    if not menu or menu.owner ~= owner then return false end
+
+    menus[id] = nil
+    menuCount = math.max(0, menuCount - 1)
+
+    if isOpen and bridgeHandlers == nil then
+        if currentRadial == id then
+            local session = clearOpenRadial(true, true, 'unregistered', true)
+            if session then releaseModal(session) end
+        elseif pruneHistory({ [id] = true }) then
+            refreshRadial()
+        end
+    end
+    return true
+end
+
+local function clearRadials()
+    local owner = getInvokingOwner()
+    local removedIds = {}
+    local removed = 0
+    for id, menu in pairs(menus) do
+        if menu.owner == owner then
+            menus[id] = nil
+            removedIds[id] = true
+            removed = removed + 1
+        end
+    end
+    menuCount = math.max(0, menuCount - removed)
+
+    if isOpen and bridgeHandlers == nil and removed > 0 then
+        if currentRadial and removedIds[currentRadial] then
+            local session = clearOpenRadial(true, true, 'unregistered', true)
+            if session then releaseModal(session) end
+        elseif pruneHistory(removedIds) then
+            refreshRadial()
+        end
+    end
+    return removed
+end
+
+clearOpenRadial = function(sendMessage, instant, reason, skipAutoUnregister)
     if not isOpen then return nil end
 
     local session = currentSession
+    local handlers = bridgeHandlers
+    local visited = sessionMenus
+    bridgeHandlers = nil
     isOpen = false
     setRadialPeek(false)
     currentRadial = nil
     currentOwner = nil
     currentSession = nil
+    sessionMenus = {}
     menuHistory = {}
     historyMeta = {}
     transitionRevision = transitionRevision + 1
+
+    if handlers == nil and not skipAutoUnregister and reason ~= 'focus_failed' then
+        for id, menuRef in pairs(visited) do
+            if menuRef.unregisterOnClose and menus[id] == menuRef then
+                menus[id] = nil
+                menuCount = math.max(0, menuCount - 1)
+            end
+        end
+    end
+
     if sendMessage then
         SendNUIMessage({ action = 'radialHide', data = { instant = instant, session = session } })
+    end
+    if handlers and type(handlers.onClose) == 'function' then
+        local ok, err = pcall(handlers.onClose, reason or 'closed')
+        if not ok then print(('^1[cortex-lib]^7 radial bridge close failed: %s'):format(safeErrorText(err))) end
     end
     return session
 end
@@ -392,10 +545,12 @@ local function showRadial(menuId)
     if next(disabledOwners) ~= nil or isOpen or IsPauseMenuActive() then return false end
 
     local items
+    local openedMenu = nil
     if menuId then
         local menu = menus[menuId]
-        if not menu or menu.owner ~= owner then return false end
+        if not menu or (menu.owner ~= owner and menu.shared ~= true) then return false end
         currentRadial = menuId
+        openedMenu = menu
         items = menu.items
     else
         currentRadial = nil
@@ -409,6 +564,7 @@ local function showRadial(menuId)
     isOpen = true
     currentOwner = owner
     currentSession = session
+    sessionMenus = openedMenu and { [menuId] = openedMenu } or {}
     menuHistory = {}
     historyMeta = {}
     transitionRevision = transitionRevision + 1
@@ -423,13 +579,13 @@ local function showRadial(menuId)
             trail = {},
             session = session,
             -- The opening key is still held: releasing it over an item selects it.
-            releaseSelect = (menuId and menus[menuId].releaseSelect) or nil,
+            releaseSelect = (openedMenu and openedMenu.releaseSelect) or nil,
         }
     })
 
     SetCursorLocation(0.5, 0.5)
     if not focusModal(session) then
-        clearOpenRadial(true, true)
+        clearOpenRadial(true, true, 'focus_failed', true)
         releaseModal(session)
         return false
     end
@@ -438,16 +594,16 @@ local function showRadial(menuId)
     return true
 end
 
-local function closeActiveRadial(skipTransition)
+local function closeActiveRadial(skipTransition, reason)
     if not isOpen then return end
-    local session = clearOpenRadial(true, skipTransition)
+    local session = clearOpenRadial(true, skipTransition, reason)
     releaseModal(session)
 end
 
 local function hideRadial(skipTransition)
     if not isOpen then return end
-    if currentOwner ~= getInvokingOwner() then return false end
-    closeActiveRadial(skipTransition)
+    if bridgeHandlers ~= nil or currentOwner ~= getInvokingOwner() then return false end
+    closeActiveRadial(skipTransition, 'programmatic')
 end
 
 local function transitionTo(menuId, historyEntry, meta)
@@ -457,6 +613,7 @@ local function transitionTo(menuId, historyEntry, meta)
     menuHistory[#menuHistory + 1] = historyEntry
     historyMeta[#historyMeta + 1] = meta
     currentRadial = menuId
+    sessionMenus[menuId] = menu
     transitionRevision = transitionRevision + 1
     local revision = transitionRevision
     local session = currentSession
@@ -481,15 +638,20 @@ end
 
 local function navigateToMenu(menuId, itemOwner, label, zeroIndex)
     local menu = menus[menuId]
-    if not menu or menu.owner ~= itemOwner then return false end
+    if not menu or (menu.owner ~= itemOwner and menu.shared ~= true) then return false end
     return transitionTo(menuId, currentRadial or ROOT_SENTINEL, { label = label, index = zeroIndex })
 end
 
 local function radialBack()
-    if #menuHistory == 0 then closeActiveRadial(); return end
+    local previous, meta
+    while #menuHistory > 0 do
+        previous = table.remove(menuHistory)
+        meta = table.remove(historyMeta)
+        if previous == ROOT_SENTINEL or menus[previous] then break end
+        previous, meta = nil, nil
+    end
+    if not previous then closeActiveRadial(); return end
 
-    local previous = table.remove(menuHistory)
-    local meta = table.remove(historyMeta)
     transitionRevision = transitionRevision + 1
     local revision = transitionRevision
     local session = currentSession
@@ -521,7 +683,7 @@ local function disableRadial(state)
     if type(state) ~= 'boolean' then return false, 'invalid_state' end
     local owner = getInvokingOwner()
     if state == true then disabledOwners[owner] = true else disabledOwners[owner] = nil end
-    if state == true and isOpen then closeActiveRadial(true) end
+    if state == true and isOpen and bridgeHandlers == nil then closeActiveRadial(true, 'disabled') end
 end
 
 local function isRadialOpen() return isOpen end
@@ -531,13 +693,28 @@ local function getCurrentRadialId() return currentRadial end
 local function validCallback(data)
     return type(data) == 'table'
         and isOpen
-        and (data.menuId == nil or boundedString(data.menuId, 64, false))
+        and (data.menuId == nil or boundedString(data.menuId, 96, false))
         and data.menuId == currentRadial
         and matchesModal(currentSession, data.session)
 end
 
 RegisterNUICallback('radialClick', function(data, cb)
     if not validCallback(data) then cb({ ok = false, error = 'stale_session' }); return end
+
+    if bridgeHandlers then
+        local ok, err = true, nil
+        if type(bridgeHandlers.onClick) == 'function' then
+            local callOk, handlerOk, handlerErr = pcall(bridgeHandlers.onClick, data)
+            if not callOk then
+                print(('^1[cortex-lib]^7 radial bridge click failed: %s'):format(safeErrorText(handlerOk)))
+                ok, err = false, 'handler_error'
+            else
+                ok, err = handlerOk ~= false, handlerErr
+            end
+        end
+        cb({ ok = ok, error = ok and nil or (err or 'handler_error') })
+        return
+    end
 
     local rawIndex = data.index
     local zeroIndex = type(rawIndex) == 'number' and math.tointeger(rawIndex) or nil
@@ -570,18 +747,28 @@ end)
 
 RegisterNUICallback('radialBack', function(data, cb)
     if not validCallback(data) then cb({ ok = false, error = 'stale_session' }); return end
+    if bridgeHandlers then
+        if type(bridgeHandlers.onBack) == 'function' then
+            local ok, err = pcall(bridgeHandlers.onBack, data)
+            if not ok then
+                print(('^1[cortex-lib]^7 radial bridge back failed: %s'):format(safeErrorText(err)))
+            end
+        end
+        cb({ ok = true })
+        return
+    end
     radialBack()
     cb({ ok = true })
 end)
 
 RegisterNUICallback('radialClose', function(data, cb)
     if not validCallback(data) then cb({ ok = false, error = 'stale_session' }); return end
-    closeActiveRadial()
+    closeActiveRadial(false, 'user')
     cb({ ok = true })
 end)
 
 local function closeRadialForModal(generation)
-    if currentSession == generation then clearOpenRadial(true, true) end
+    if currentSession == generation then clearOpenRadial(true, true, 'modal_replaced') end
 end
 local pendingModalSurfaces = rawget(lib, '_pendingModalSurfaces') or {}
 pendingModalSurfaces.radial = closeRadialForModal
@@ -590,10 +777,11 @@ if type(lib._registerModalSurface) == 'function' then lib._registerModalSurface(
 
 AddEventHandler('onResourceStop', function(resourceName)
     disabledOwners[resourceName] = nil
-    if currentOwner == resourceName or resourceName == CURRENT_RESOURCE
-        or (currentRadial and menus[currentRadial] and menus[currentRadial].owner == resourceName)
+    if resourceName == CURRENT_RESOURCE
+        or (bridgeHandlers == nil and (currentOwner == resourceName
+            or (currentRadial and menus[currentRadial] and menus[currentRadial].owner == resourceName)))
     then
-        local session = clearOpenRadial(true, true)
+        local session = clearOpenRadial(true, true, 'resource_stop')
         if session then releaseModal(session) end
     end
 
@@ -601,18 +789,130 @@ AddEventHandler('onResourceStop', function(resourceName)
         if menuItems[index]._owner == resourceName then table.remove(menuItems, index) end
     end
 
+    local removedIds = {}
     local removed = 0
     for id, menu in pairs(menus) do
-        if menu.owner == resourceName then menus[id] = nil; removed = removed + 1 end
+        if menu.owner == resourceName then
+            menus[id] = nil
+            removedIds[id] = true
+            removed = removed + 1
+        else
+            for index = #menu.items, 1, -1 do
+                if menu.items[index]._owner == resourceName then
+                    table.remove(menu.items, index)
+                end
+            end
+        end
     end
     menuCount = math.max(0, menuCount - removed)
+    if removed > 0 and bridgeHandlers == nil then pruneHistory(removedIds) end
     refreshRadial()
 end)
+
+-- Internal hook for oxbridge/radial.lua: shares the NUI surface, modal focus,
+-- control lock, gamepad forwarding and peek hold without sharing registries.
+lib._radialBridge = {
+    open = function(payload, handlers)
+        if type(payload) ~= 'table' or isOpen or IsPauseMenuActive() then return nil end
+
+        local session = acquireModal(CURRENT_RESOURCE)
+        if not session then return nil end
+
+        isOpen = true
+        currentOwner = CURRENT_RESOURCE
+        currentSession = session
+        currentRadial = payload.menuId
+        bridgeHandlers = handlers or {}
+        menuHistory = {}
+        historyMeta = {}
+        transitionRevision = transitionRevision + 1
+
+        SendNUIMessage({
+            action = 'radialShow',
+            data = {
+                items = payload.items or {},
+                menuId = currentRadial,
+                appearance = payload.appearance,
+                title = payload.title,
+                canGoBack = payload.canGoBack == true,
+                trail = payload.trail or {},
+                session = session,
+            }
+        })
+
+        SetCursorLocation(0.5, 0.5)
+        if not focusModal(session) then
+            clearOpenRadial(true, true, 'focus_failed')
+            releaseModal(session)
+            return nil
+        end
+        startControlThread()
+        setRadialPeek(true)
+        return session
+    end,
+    refresh = function(session, payload)
+        if not isOpen or not bridgeHandlers or currentSession ~= session or type(payload) ~= 'table' then return false end
+        currentRadial = payload.menuId
+        SendNUIMessage({
+            action = 'radialRefresh',
+            data = {
+                items = payload.items or {},
+                menuId = currentRadial,
+                appearance = payload.appearance,
+                title = payload.title,
+                canGoBack = payload.canGoBack == true,
+                trail = payload.trail or {},
+                session = session,
+            }
+        })
+        return true
+    end,
+    transition = function(session, payload)
+        if not isOpen or not bridgeHandlers or currentSession ~= session or type(payload) ~= 'table' then return false end
+        transitionRevision = transitionRevision + 1
+        local revision = transitionRevision
+        currentRadial = payload.menuId
+        SendNUIMessage({ action = 'radialTransitionOut', data = { session = session } })
+        Wait(100)
+
+        if not isOpen or not bridgeHandlers or currentSession ~= session or transitionRevision ~= revision then
+            return false
+        end
+        SendNUIMessage({
+            action = 'radialTransitionIn',
+            data = {
+                items = payload.items or {},
+                menuId = currentRadial,
+                appearance = payload.appearance,
+                title = payload.title,
+                canGoBack = payload.canGoBack == true,
+                trail = payload.trail or {},
+                focusIndex = payload.focusIndex,
+                session = session,
+            }
+        })
+        return true
+    end,
+    close = function(session, skipTransition)
+        if not isOpen or not bridgeHandlers then return false end
+        if session ~= nil and currentSession ~= session then return false end
+        closeActiveRadial(skipTransition, 'programmatic')
+        return true
+    end,
+    isOpen = function()
+        return isOpen and bridgeHandlers ~= nil
+    end,
+    getSession = function()
+        return bridgeHandlers and currentSession or nil
+    end,
+}
 
 exports('addRadialItem', addRadialItem)
 exports('removeRadialItem', removeRadialItem)
 exports('clearRadialItems', clearRadialItems)
 exports('registerRadial', registerRadial)
+exports('unregisterRadial', unregisterRadial)
+exports('clearRadials', clearRadials)
 exports('showRadial', showRadial)
 exports('hideRadial', hideRadial)
 exports('disableRadial', disableRadial)
@@ -624,6 +924,8 @@ lib.addRadialItem = addRadialItem
 lib.removeRadialItem = removeRadialItem
 lib.clearRadialItems = clearRadialItems
 lib.registerRadial = registerRadial
+lib.unregisterRadial = unregisterRadial
+lib.clearRadials = clearRadials
 lib.showRadial = showRadial
 lib.hideRadial = hideRadial
 lib.disableRadial = disableRadial
@@ -636,6 +938,8 @@ return {
     removeRadialItem = removeRadialItem,
     clearRadialItems = clearRadialItems,
     registerRadial = registerRadial,
+    unregisterRadial = unregisterRadial,
+    clearRadials = clearRadials,
     showRadial = showRadial,
     hideRadial = hideRadial,
     disableRadial = disableRadial,

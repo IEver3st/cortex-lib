@@ -1,7 +1,7 @@
 local CURRENT_RESOURCE = GetCurrentResourceName()
-local MAX_MENUS = 32
-local MAX_OPTIONS = 64
-local MAX_VALUES = 64
+local MAX_MENUS = 256
+local MAX_OPTIONS = 128
+local MAX_VALUES = 256
 local VALID_MENU_POSITIONS = {
     ['top-left'] = true,
     ['top-right'] = true,
@@ -106,7 +106,7 @@ local function isDenseArray(value, maxItems)
 end
 
 local function acquireModal(owner)
-    if type(lib._acquireModal) == 'function' then return lib._acquireModal('menu', owner) end
+    if type(lib._acquireModal) == 'function' then return lib._acquireModal('menu', owner, true) end
     fallbackGeneration = fallbackGeneration + 1
     return fallbackGeneration
 end
@@ -306,7 +306,7 @@ local function getOptionArgs(option)
     return type(option and option.args) == 'table' and option.args or {}
 end
 
-local function buildNuiMenu(menu, session, revision)
+local function buildNuiMenu(menu, session, revision, startIndexOverride)
     local options = {}
     for index = 1, #menu.options do options[index] = sanitizeOption(menu.options[index]) end
     return {
@@ -316,7 +316,7 @@ local function buildNuiMenu(menu, session, revision)
         position = menu.position or 'top-left',
         disableInput = menu.disableInput == true,
         gameControls = menu.gameControls == true,
-        startIndex = menu.startIndex,
+        startIndex = startIndexOverride or menu.startIndex,
         canClose = menu.canClose ~= false,
         options = options,
         session = session,
@@ -328,7 +328,7 @@ local function getMenu(id)
     return Menus[id]
 end
 
-local function clearOpenMenu(sendMessage, reason, runOnClose)
+local function clearOpenMenu(sendMessage, reason, runOnClose, skipAutoUnregister)
     if not OpenMenuId then return false end
 
     local id = OpenMenuId
@@ -341,12 +341,17 @@ local function clearOpenMenu(sendMessage, reason, runOnClose)
     stopControlLock()
     gameInputSession = nil
 
+    if menu and menu.unregisterOnClose and not skipAutoUnregister and reason ~= 'focus_failed' and Menus[id] == menu then
+        Menus[id] = nil
+        MenuCount = math.max(0, MenuCount - 1)
+    end
+
     if sendMessage then SendNUIMessage({ action = 'menuClose', data = { id = id, session = session } }) end
     if runOnClose and menu then protectedCall('close', menu.onClose, reason) end
     return id, session
 end
 
-local function registerMenu(menu, cb)
+local function registerMenuForOwner(menu, cb, owner)
     if type(menu) ~= 'table' then error('cortex-lib.registerMenu: menu must be a table') end
     if not boundedString(menu.id, 64, false) then error('cortex-lib.registerMenu: invalid menu.id') end
     if not boundedString(menu.title, 128, false) then error('cortex-lib.registerMenu: invalid menu.title') end
@@ -356,6 +361,7 @@ local function registerMenu(menu, cb)
     if menu.canClose ~= nil and type(menu.canClose) ~= 'boolean' then return false, 'invalid_can_close' end
     if menu.gameControls ~= nil and type(menu.gameControls) ~= 'boolean' then return false, 'invalid_game_controls' end
     if menu.gamepad ~= nil and type(menu.gamepad) ~= 'boolean' then return false, 'invalid_gamepad' end
+    if menu.unregisterOnClose ~= nil and type(menu.unregisterOnClose) ~= 'boolean' then return false, 'invalid_unregister_on_close' end
     local startIndex = nil
     if menu.startIndex ~= nil then
         startIndex = type(menu.startIndex) == 'number' and math.tointeger(menu.startIndex) or nil
@@ -373,14 +379,15 @@ local function registerMenu(menu, cb)
     end
     if not validateOptions(menu.options) then return false, 'invalid_options' end
 
-    local owner = getInvokingOwner()
     local existing = Menus[menu.id]
     if existing and existing.owner ~= owner then return false, 'owned_by_other_resource' end
     if not existing and MenuCount >= MAX_MENUS then return false, 'capacity_exceeded' end
 
+    local replacedMenu, replacedSession
     if existing and OpenMenuId == menu.id then
-        local _, session = clearOpenMenu(true, 'replaced', true)
-        if session then releaseModal(session) end
+        replacedMenu = existing
+        local _
+        _, replacedSession = clearOpenMenu(true, 'replaced', false, true)
     end
 
     local storedOptions = {}
@@ -396,6 +403,7 @@ local function registerMenu(menu, cb)
         disableInput = menu.disableInput == true,
         gameControls = menu.gameControls == true,
         gamepad = menu.gamepad ~= false,
+        unregisterOnClose = menu.unregisterOnClose == true,
         startIndex = startIndex,
         canClose = menu.canClose,
         options = storedOptions,
@@ -406,13 +414,80 @@ local function registerMenu(menu, cb)
         cb = cb,
         revision = existing and existing.revision or 0,
     }
+    if replacedSession then releaseModal(replacedSession) end
+    if replacedMenu then protectedCall('close', replacedMenu.onClose, 'replaced') end
     return true
 end
 
-local function showMenu(id)
-    local menu = getMenu(id)
-    local owner = getInvokingOwner()
+local function registerMenu(menu, cb)
+    return registerMenuForOwner(menu, cb, getInvokingOwner())
+end
+
+local function unregisterMenuForOwner(id, owner)
+    if not boundedString(id, 64, false) then return false end
+    local menu = Menus[id]
     if not menu or menu.owner ~= owner then return false end
+
+    local wasOpen = OpenMenuId == id
+    local session
+    if wasOpen then
+        local _
+        _, session = clearOpenMenu(true, 'unregistered', false, true)
+    end
+
+    Menus[id] = nil
+    MenuCount = math.max(0, MenuCount - 1)
+
+    if wasOpen then
+        if session then releaseModal(session) end
+        protectedCall('close', menu.onClose, 'unregistered')
+    end
+    return true
+end
+
+local function unregisterMenu(id)
+    return unregisterMenuForOwner(id, getInvokingOwner())
+end
+
+local function clearMenusForOwner(owner)
+    local openMenu = (OpenMenuOwner == owner and OpenMenuId) and Menus[OpenMenuId] or nil
+    local session
+    if openMenu then
+        local _
+        _, session = clearOpenMenu(true, 'unregistered', false, true)
+    end
+
+    local removed = 0
+    for id, menu in pairs(Menus) do
+        if menu.owner == owner then
+            Menus[id] = nil
+            removed = removed + 1
+        end
+    end
+    MenuCount = math.max(0, MenuCount - removed)
+
+    if openMenu then
+        if session then releaseModal(session) end
+        protectedCall('close', openMenu.onClose, 'unregistered')
+    end
+    return removed
+end
+
+local function clearMenus()
+    return clearMenusForOwner(getInvokingOwner())
+end
+
+local function showMenuForOwner(id, owner, startIndex)
+    local menu = getMenu(id)
+    if not menu or menu.owner ~= owner then return false end
+
+    local resolvedStart = nil
+    if startIndex ~= nil then
+        resolvedStart = type(startIndex) == 'number' and math.tointeger(startIndex) or nil
+        if not resolvedStart or resolvedStart < 1 or resolvedStart > #menu.options then
+            return false, 'invalid_start_index'
+        end
+    end
 
     local session = acquireModal(owner)
     if not session then return false end
@@ -422,7 +497,7 @@ local function showMenu(id)
     OpenMenuSession = session
     menu.revision = nextMenuRevision()
     OpenMenuRevision = menu.revision
-    SendNUIMessage({ action = 'menuOpen', data = buildNuiMenu(menu, session, OpenMenuRevision) })
+    SendNUIMessage({ action = 'menuOpen', data = buildNuiMenu(menu, session, OpenMenuRevision, resolvedStart) })
 
     if menu.gameControls then
         -- No NUI focus: gameplay keeps the keyboard, mouse look and movement.
@@ -434,7 +509,7 @@ local function showMenu(id)
 
     local lockInput = menu.disableInput == true
     if not focusModal(session, lockInput) then
-        clearOpenMenu(true, 'focus_failed', false)
+        clearOpenMenu(true, 'focus_failed', false, true)
         releaseModal(session)
         return false
     end
@@ -444,20 +519,30 @@ local function showMenu(id)
     return true
 end
 
-local function hideMenu(runOnClose)
-    if not OpenMenuId or OpenMenuOwner ~= getInvokingOwner() then return false end
-    local id, session = clearOpenMenu(true, 'programmatic', runOnClose)
+local function showMenu(id, startIndex)
+    return showMenuForOwner(id, getInvokingOwner(), startIndex)
+end
+
+local function hideMenuForOwner(runOnClose, owner)
+    if not OpenMenuId or OpenMenuOwner ~= owner then return false end
+    local menu = Menus[OpenMenuId]
+    local id, session = clearOpenMenu(true, 'programmatic', false)
     releaseModal(session)
+    if runOnClose and menu then protectedCall('close', menu.onClose, 'programmatic') end
     return id
+end
+
+local function hideMenu(runOnClose)
+    return hideMenuForOwner(runOnClose, getInvokingOwner())
 end
 
 local function getOpenMenu()
     return OpenMenuId
 end
 
-local function setMenuOptions(id, options, index)
+local function setMenuOptionsForOwner(id, options, index, owner)
     local menu = getMenu(id)
-    if not menu or menu.owner ~= getInvokingOwner() then return false end
+    if not menu or menu.owner ~= owner then return false end
 
     if index ~= nil then
         index = type(index) == 'number' and math.tointeger(index) or nil
@@ -488,6 +573,10 @@ local function setMenuOptions(id, options, index)
         } })
     end
     return true
+end
+
+local function setMenuOptions(id, options, index)
+    return setMenuOptionsForOwner(id, options, index, getInvokingOwner())
 end
 
 local function validCallback(data)
@@ -599,19 +688,36 @@ AddEventHandler('onResourceStop', function(resourceName)
 end)
 
 exports('registerMenu', registerMenu)
+exports('unregisterMenu', unregisterMenu)
+exports('clearMenus', clearMenus)
 exports('showMenu', showMenu)
 exports('hideMenu', hideMenu)
 exports('getOpenMenu', getOpenMenu)
 exports('setMenuOptions', setMenuOptions)
 
 lib.registerMenu = registerMenu
+lib.unregisterMenu = unregisterMenu
+lib.clearMenus = clearMenus
 lib.showMenu = showMenu
 lib.hideMenu = hideMenu
 lib.getOpenMenu = getOpenMenu
 lib.setMenuOptions = setMenuOptions
+lib._menuBridge = {
+    maxOptions = MAX_OPTIONS,
+    maxValues = MAX_VALUES,
+    registerMenu = function(menu, cb) return registerMenuForOwner(menu, cb, CURRENT_RESOURCE) end,
+    unregisterMenu = function(id) return unregisterMenuForOwner(id, CURRENT_RESOURCE) end,
+    clearMenus = function() return clearMenusForOwner(CURRENT_RESOURCE) end,
+    showMenu = function(id, startIndex) return showMenuForOwner(id, CURRENT_RESOURCE, startIndex) end,
+    hideMenu = function(runOnClose) return hideMenuForOwner(runOnClose, CURRENT_RESOURCE) end,
+    setMenuOptions = function(id, options, index) return setMenuOptionsForOwner(id, options, index, CURRENT_RESOURCE) end,
+    getOpenMenu = getOpenMenu,
+}
 
 return {
     registerMenu = registerMenu,
+    unregisterMenu = unregisterMenu,
+    clearMenus = clearMenus,
     showMenu = showMenu,
     hideMenu = hideMenu,
     getOpenMenu = getOpenMenu,

@@ -21,7 +21,10 @@
         promptScale: value => ['small', 'standard', 'large'].includes(value) ? value : undefined,
         controlHints: value => typeof value === 'boolean' ? value : undefined,
         invertScroll: value => typeof value === 'boolean' ? value : undefined,
-        radialStyle: value => value === 'wheel' || value === 'fan' ? value : undefined
+        radialStyle: value => value === 'wheel' || value === 'fan' ? value : undefined,
+        progressPosition: value => ['auto', 'bottom', 'middle', 'top'].includes(value) ? value : undefined,
+        progressStyle: value => ['auto', 'bar', 'circle'].includes(value) ? value : undefined,
+        progressSize: value => ['small', 'standard', 'large'].includes(value) ? value : undefined
     });
     const DEFAULT_PREFS = Object.freeze({
         scale: 1,
@@ -33,7 +36,10 @@
         promptScale: 'standard',
         controlHints: true,
         invertScroll: false,
-        radialStyle: 'wheel'
+        radialStyle: 'wheel',
+        progressPosition: 'auto',
+        progressStyle: 'auto',
+        progressSize: 'standard'
     });
     const PROMPT_SCALES = Object.freeze({ small: 0.88, standard: 1, large: 1.16 });
     let prefs = DEFAULT_PREFS;

@@ -2,7 +2,27 @@ const RADIAL_MAX_ITEMS = NUI_MAX_MENU_OPTIONS;
 const RADIAL_MAX_TRAIL = 8;
 const RADIAL_CONFIRM_TEXT = 'Press again to confirm.';
 const RADIAL_CONFIRM_MS = 3000;
-const isRadialSpacer = item => Boolean(item && item.disabled && !String(item.label || '').trim() && !item.icon);
+const isRadialSpacer = item => Boolean(item && item.disabled && !String(item.label || '').trim() && !item.icon && !item.iconImage);
+
+function normalizeRadialIconImage(value) {
+    if (typeof value !== 'string') return null;
+    const raw = value.trim();
+    if (!raw || raw.length > 512 || /[\s"'<>\\\u0000-\u001f]/.test(raw)) return null;
+    const nui = /^nui:\/\/([a-z0-9_-]+)\/([^\s"'<>\\?#]+)$/i.exec(raw);
+    if (nui) {
+        if (nui[2].includes('..') || nui[2].startsWith('/')) return null;
+        return `https://cfx-nui-${nui[1]}/${nui[2]}`;
+    }
+    if (/^https:\/\/[a-z0-9.-]+(?::\d{1,5})?(?:\/[^\s"'<>\\]*)?$/i.test(raw)) {
+        return raw;
+    }
+    return null;
+}
+
+function normalizeRadialIconSize(value) {
+    const n = Number(value);
+    return Number.isFinite(n) && n >= 8 && n <= 64 ? Math.round(n) : null;
+}
 
 function normalizeRadialBadge(value) {
     if (Number.isInteger(value) && value >= 0) return value > 999 ? '999+' : String(value);
@@ -19,10 +39,15 @@ function normalizeRadialItems(items) {
     return items.slice(0, NUI_MAX_MENU_OPTIONS).map((item, index) => {
         if (!isRecord(item)) return null;
         const id = boundedText(item.id, `item-${index + 1}`, 96);
+        const rawIcon = typeof item.icon === 'string' ? item.icon : '';
+        const iconImage = normalizeRadialIconImage(item.iconImage) || normalizeRadialIconImage(rawIcon);
         return {
             id,
             label: boundedText(item.label, '', 160) || id,
-            icon: boundedText(item.icon, '', 64).trim(),
+            icon: iconImage ? '' : boundedText(item.icon, '', 64).trim(),
+            iconImage,
+            iconWidth: normalizeRadialIconSize(item.iconWidth),
+            iconHeight: normalizeRadialIconSize(item.iconHeight),
             iconColor: normalizeIconColor(item.iconColor),
             description: boundedText(item.description, '', 256).trim(),
             disabled: item.disabled === true,
@@ -230,7 +255,20 @@ function resolveRadialIcon(value) {
     return glyphs.length <= 2 ? { type: 'text', text: raw } : null;
 }
 
-function RadialIcon({ icon }) {
+function RadialIcon({ icon, image, width, height }) {
+    if (image) {
+        const style = {};
+        if (width) style['--icon-w'] = width;
+        if (height) style['--icon-h'] = height;
+        return React.createElement('img', {
+            className: 'cortex-radial-icon-image',
+            src: image,
+            alt: '',
+            draggable: false,
+            'aria-hidden': 'true',
+            style: Object.keys(style).length ? style : undefined
+        });
+    }
     const resolved = resolveRadialIcon(icon);
     if (!resolved) return null;
     if (resolved.type === 'path') {
@@ -720,7 +758,7 @@ function RadialMenu({ open, id, session, items, canGoBack, visible, appearance, 
             const detail = index === armedLocal ? item.confirm : isHovered ? item.description : '';
             const rowStyle = { ...at(row.x, row.y), '--shift': shift(index), '--i': index };
             if (item.iconColor) rowStyle['--cortex-radial-icon-color'] = item.iconColor;
-            const hasIcon = resolveRadialIcon(item.icon) !== null;
+            const hasIcon = Boolean(item.iconImage) || resolveRadialIcon(item.icon) !== null;
             return h('div', {
                 key: `${sourceIndex}:${item.id}`,
                 id: `cortex-radial-item-${sourceIndex}`,
@@ -732,7 +770,7 @@ function RadialMenu({ open, id, session, items, canGoBack, visible, appearance, 
             },
                 h('div', { className: 'cortex-radial-row-face' },
                     h('div', { className: 'cortex-radial-row-main' },
-                        hasIcon ? h(RadialIcon, { icon: item.icon }) : null,
+                        hasIcon ? h(RadialIcon, { icon: item.icon, image: item.iconImage, width: item.iconWidth, height: item.iconHeight }) : null,
                         h('span', { className: 'cortex-radial-row-label' }, item.label),
                         badgeNode(item),
                         item.hasMenu ? h(RadialChevron, { angle: 90 }) : null),
@@ -802,7 +840,7 @@ function RadialMenu({ open, id, session, items, canGoBack, visible, appearance, 
             const isHovered = index === hovered;
             const isPressed = isHovered && (pressed === 'item' || fired === sourceIndex);
             const push = isHovered ? pushFor(index, isPressed ? RADIAL_PUSH * 0.4 : RADIAL_PUSH) : { x: 0, y: 0 };
-            const hasIcon = resolveRadialIcon(item.icon) !== null;
+            const hasIcon = Boolean(item.iconImage) || resolveRadialIcon(item.icon) !== null;
             const fit = hasIcon ? null : radialLabelFit(item.label, angle, sweep, labelWidth);
             const style = {
                 left: `${radialFixed(point.x / RADIAL_SIZE * 100)}%`,
@@ -820,7 +858,7 @@ function RadialMenu({ open, id, session, items, canGoBack, visible, appearance, 
                 className: [itemClasses(item, index, 'cortex-radial-label'), hasIcon ? 'has-icon' : 'no-icon'].join(' '),
                 style: style
             },
-                hasIcon ? h(RadialIcon, { icon: item.icon }) : h('span', { className: 'cortex-radial-label-text' }, item.label),
+                hasIcon ? h(RadialIcon, { icon: item.icon, image: item.iconImage, width: item.iconWidth, height: item.iconHeight }) : h('span', { className: 'cortex-radial-label-text' }, item.label),
                 badgeNode(item),
                 item.hasMenu ? h(RadialChevron, { angle, distance: 31 }) : null
             );

@@ -34,6 +34,8 @@ function App() {
         content: '',
         centered: false,
         cancel: true,
+        overflow: false,
+        size: undefined,
         labels: { confirm: 'CONFIRM', cancel: 'CANCEL' },
         style: null
     });
@@ -89,6 +91,8 @@ function App() {
         title: '',
         fields: [],
         values: {},
+        allowCancel: true,
+        size: undefined,
         labels: { confirm: 'CONFIRM', cancel: 'CANCEL' }
     });
 
@@ -370,6 +374,8 @@ function App() {
                         content,
                         centered: Boolean(data.centered),
                         cancel: data.cancel !== false,
+                        overflow: data.overflow === true,
+                        size: ['xs', 'sm', 'md', 'lg', 'xl'].includes(data.size) ? data.size : undefined,
                         labels: {
                             confirm: boundedText(isRecord(data.labels) ? data.labels.confirm : null, 'CONFIRM', 64),
                             cancel: boundedText(isRecord(data.labels) ? data.labels.cancel : null, 'CANCEL', 64)
@@ -392,6 +398,8 @@ function App() {
                             ? data.fields.slice(0, NUI_MAX_CONTEXT_FIELDS).map(normalizeContextField).filter(Boolean)
                             : [],
                         values: isRecord(data.values) ? data.values : {},
+                        allowCancel: data.allowCancel !== false,
+                        size: ['xs', 'sm', 'md', 'lg', 'xl'].includes(data.size) ? data.size : undefined,
                         labels: {
                             confirm: boundedText(isRecord(data.labels) ? data.labels.confirm : null, 'CONFIRM', 64),
                             cancel: boundedText(isRecord(data.labels) ? data.labels.cancel : null, 'CANCEL', 64)
@@ -409,7 +417,7 @@ function App() {
                         open: true,
                         text: boundedText(data.text, '', NUI_MAX_TEXT_LENGTH),
                         position: ['top-center', 'top-left', 'top-right', 'bottom-center', 'bottom-left', 'bottom-right'].includes(data.position) ? data.position : 'bottom-center',
-                        icon: boundedText(data.icon, '', 32) || null,
+                        icon: boundedText(data.icon, '', 128) || null,
                         style: normalizeAlertStyle(data.style),
                         backdrop: Boolean(data.backdrop)
                     });
@@ -527,6 +535,7 @@ function App() {
         React.createElement(HelpBar, { ...help }),
         React.createElement(RadialMenu, { ...radial }),
         React.createElement(Menu, { ...menu, setMenu }),
+        React.createElement(window.CortexOxContext.Surface),
         React.createElement(MemoizedSettingsPanel, { ...settingsPanel, onClose: closeSettingsPanelLocal }),
         React.createElement(InteractionSurface, { hidden: settingsPanel.open }),
         React.createElement(window.CortexSkillChecks.Surface),

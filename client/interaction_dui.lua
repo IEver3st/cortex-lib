@@ -21,7 +21,14 @@
 local math_abs = math.abs
 local math_floor = math.floor
 local math_huge = math.huge
+local math_max = math.max
 local math_min = math.min
+
+local _SetDrawOrigin = SetDrawOrigin
+local _DrawSpriteUv = DrawSpriteUv
+local _ClearDrawOrigin = ClearDrawOrigin
+local _IsDuiAvailable = IsDuiAvailable
+local _SendDuiMessage = SendDuiMessage
 
 -- Atlas layout in prompt units (--ix). A cell holds one group: up to four
 -- rows plus a peek row and the rail tails (about 250ix), labels capped at
@@ -71,11 +78,16 @@ local revision, lastContent = 0, nil
 local lastPromptScale = 1.0
 local profile = nil
 local paused = false
+local hasUnrevealed = false
+local hasHeld = false
+local prepared = {}
+local preparedCount = 0
 -- The open mash session's messages, replayed to a DUI that starts mid-session.
 local skillReplay = {}
 
 for index = 1, CELLS do
     cells[index] = { group = nil, heldGroup = nil, heldEntry = nil, releasedAt = -math_huge, flipped = false }
+    prepared[index] = {}
 end
 
 local function supported()
@@ -127,15 +139,15 @@ local function destroy(entry)
 end
 
 local function replaySkill(entry)
-    for index = 1, #skillReplay do SendDuiMessage(entry.object, json.encode(skillReplay[index])) end
-    if skillReplay.progress then SendDuiMessage(entry.object, json.encode(skillReplay.progress)) end
+    for index = 1, #skillReplay do _SendDuiMessage(entry.object, json.encode(skillReplay[index])) end
+    if skillReplay.progress then _SendDuiMessage(entry.object, json.encode(skillReplay.progress)) end
 end
 
 -- 'ready' once the DUI has a texture and its page has painted the latest
 -- state (or, from a page that never reports, once the warm-up has passed).
 local function advance(entry, now)
     if not entry.availableAt then
-        if not IsDuiAvailable(entry.object) then
+        if not _IsDuiAvailable(entry.object) then
             return now - entry.createdAt < AVAILABLE_TIMEOUT_MS and 'waiting' or 'failed'
         end
         txd = txd or CreateRuntimeTxd(TXD_NAME)
@@ -228,7 +240,10 @@ function Dui.assign(now, clusters, count)
                 if not cell.group then
                     cell.group = group
                     dirty = true
-                    if now - cell.releasedAt >= CELL_HOLD_MS then cell.waitReveal = true end
+                    if now - cell.releasedAt >= CELL_HOLD_MS then
+                        cell.waitReveal = true
+                        hasUnrevealed = true
+                    end
                 end
                 cell.claimed = true
                 cluster.cell = index
@@ -254,6 +269,7 @@ function Dui.assign(now, clusters, count)
                 cell.claimed = true
                 cell.flipped = cluster.head.screenX > FLIP_X
                 cell.waitReveal = true
+                hasUnrevealed = true
                 cluster.cell = best
                 dirty = true
             end
@@ -267,6 +283,7 @@ function Dui.assign(now, clusters, count)
             cell.group = nil
             cell.cluster = nil
             cell.releasedAt = now
+            hasHeld = true
         end
     end
 
@@ -280,6 +297,7 @@ function Dui.assign(now, clusters, count)
             if flipped ~= cell.flipped then
                 cell.flipped = flipped
                 cell.waitReveal = true
+                hasUnrevealed = true
                 dirty = true
             end
         end
@@ -319,13 +337,14 @@ local function deliver(entry, now, list, occupied)
     entry.sentRevision = revision
     entry.occupied = occupied
     entry.sentAt = now
-    SendDuiMessage(entry.object, entry.encoded)
+    _SendDuiMessage(entry.object, entry.encoded)
 end
 
 -- Builds the cells' content and sends it to every live DUI that does not
 -- have it. `stamp` is the renderer pass whose staged rows are shown.
 local function sendState(now, stamp)
     dirty = false
+    hasHeld = false
     local list, occupied = {}, false
     for index = 1, CELLS do
         local cell = cells[index]
@@ -341,6 +360,7 @@ local function sendState(now, stamp)
             cell.heldEntry = entry or nil
         elseif cell.heldEntry and now - cell.releasedAt < CELL_HOLD_MS then
             entry = cell.heldEntry
+            hasHeld = true
         else
             cell.heldEntry = nil
         end
@@ -355,12 +375,14 @@ local function sendState(now, stamp)
     end
     local target = active or pending
     local deadline = now + ((target and target.reported) and REVEAL_MAX_MS or REVEAL_MS)
+    hasUnrevealed = false
     for index = 1, CELLS do
         local cell = cells[index]
         if cell.waitReveal then
             cell.waitReveal = false
             cell.revealRevision, cell.revealDeadline = revision, deadline
         end
+        if cell.revealRevision then hasUnrevealed = true end
     end
     deliver(active, now, list, occupied)
     deliver(pending, now, list, occupied)
@@ -380,12 +402,13 @@ local function resend(entry, now)
     end
     if now - entry.sentAt >= interval then
         entry.sentAt = now
-        SendDuiMessage(entry.object, entry.encoded)
+        _SendDuiMessage(entry.object, entry.encoded)
     end
 end
 
 -- Releases every cell, so nothing is drawn; their content is held as usual.
 function Dui.clear(now)
+    preparedCount = 0
     for index = 1, CELLS do
         local cell = cells[index]
         if cell.group then
@@ -393,6 +416,7 @@ function Dui.clear(now)
             cell.group = nil
             cell.cluster = nil
             cell.releasedAt = now
+            hasHeld = true
         end
     end
 end
@@ -405,9 +429,19 @@ function Dui.publish(now, stamp, changed, promptScale)
         lastPromptScale = promptScale
         dirty = true
     end
-    for index = 1, CELLS do
-        local cell = cells[index]
-        if not cell.group and cell.heldEntry and now - cell.releasedAt >= CELL_HOLD_MS then dirty = true end
+    if hasHeld then
+        local stillHeld = false
+        for index = 1, CELLS do
+            local cell = cells[index]
+            if not cell.group and cell.heldEntry then
+                if now - cell.releasedAt >= CELL_HOLD_MS then
+                    dirty = true
+                else
+                    stillHeld = true
+                end
+            end
+        end
+        hasHeld = stillHeld
     end
     if changed or dirty then
         sendState(now, stamp)
@@ -423,7 +457,7 @@ local function visibleRows(cluster)
     local count = cluster.shownCount or cluster.count
     if count <= 4 then return count end
     local selected = (cluster.shownSelected or 1) - 1
-    local start = math.max(0, math_min(count - 4, selected - 2))
+    local start = math_max(0, math_min(count - 4, selected - 2))
     return 4 + ((start + 4 < count) and 1 or 0)
 end
 
@@ -439,42 +473,108 @@ local function revealed(cell, now)
     return false
 end
 
+-- True when the DUI needs no lifecycle, rescale, paint-reveal, or resend work
+-- this frame and can redraw its prepared cells directly.
+function Dui.canFastDraw(now, ix, promptScale, requirePrepared)
+    if not active or paused or failed or pending or dirty or #retired > 0 then return false end
+    if promptScale ~= lastPromptScale or hasUnrevealed or hasHeld then return false end
+    if active.reported then
+        if active.painted < (active.sentRevision or 0) then return false end
+    elseif active.occupied and active.encoded then
+        local interval = now - active.availableAt < FAST_WINDOW_MS and FAST_RESEND_MS or RESEND_MS
+        if now - active.sentAt >= interval then return false end
+    end
+    if math_abs(active.renderIx - renderIxFor(ix)) > 0.001 then return false end
+    if requirePrepared and preparedCount == 0 then return false end
+    return true
+end
+
+function Dui.getPreparedCount()
+    return preparedCount
+end
+
+function Dui.getPreparedHead(index)
+    local slot = prepared[index]
+    return slot and slot.head or nil
+end
+
+function Dui.setPreparedOrigin(index, wx, wy, wz)
+    local slot = prepared[index]
+    if slot then slot.wx, slot.wy, slot.wz = wx, wy, wz end
+end
+
+function Dui.drawPrepared()
+    if not active or paused or preparedCount == 0 then return end
+    local tex = active.textureName
+    for index = 1, preparedCount do
+        local slot = prepared[index]
+        _SetDrawOrigin(slot.wx, slot.wy, slot.wz, 0)
+        _DrawSpriteUv(TXD_NAME, tex, slot.cx, slot.cy, slot.sw, slot.sh,
+            slot.u1, slot.v1, slot.u2, slot.v2, 0.0, 255, 255, 255, 255)
+    end
+    _ClearDrawOrigin()
+end
+
 -- Draws every assigned list at its anchor. `ix`/`u` are the screen's prompt
--- unit and base unit in pixels.
+-- unit and base unit in pixels. Returns preparedCount, nearBottom.
 function Dui.draw(now, clusters, count, screenWidth, screenHeight, ix, u)
-    if not active or paused then return end
+    preparedCount = 0
+    if not active or paused then return 0, false end
     local scale = ix / active.renderIx
     local width, height = active.cellWidth * scale, active.cellHeight * scale
     local spriteWidth, spriteHeight = width / screenWidth, height / screenHeight
     local cellU, cellV = active.cellWidth / active.width, active.cellHeight / active.height
+    local halfW, halfH = width * 0.5, height * 0.5
+    local invW, invH = 1.0 / screenWidth, 1.0 / screenHeight
+    local tex = active.textureName
+    local stillUnrevealed = false
+    local nearBottom = false
 
     for clusterIndex = 1, count do
         local cluster = clusters[clusterIndex]
         local cellIndex = cluster.cell
         local cell = cellIndex and cells[cellIndex]
-        if cell and revealed(cell, now) then
-            local head = cluster.head
-            local left = -(cell.flipped and active.anchorRight or active.anchorX) * scale
-            local top = -active.anchorY * scale
-            -- Keep the list above the bottom edge, as the NUI layer did.
-            local estimate = 50 + math.max(0, visibleRows(cluster) - 1) * 36
-            local maxY = screenHeight - estimate * ix - 24 * u
-            if head.pixelY > maxY then top = top - (head.pixelY - maxY) end
-            -- Whole pixels from this pass's projection: text stays sharp while
-            -- the camera is still (a moving camera blurs nothing it keeps).
-            left = left + math_floor(head.pixelX + left + 0.5) - (head.pixelX + left)
-            top = top + math_floor(head.pixelY + top + 0.5) - (head.pixelY + top)
+        if cell then
+            if revealed(cell, now) then
+                local head = cluster.head
+                local left = -(cell.flipped and active.anchorRight or active.anchorX) * scale
+                local top = -active.anchorY * scale
+                -- Keep the list above the bottom edge, as the NUI layer did.
+                local estimate = 50 + math_max(0, visibleRows(cluster) - 1) * 36
+                local maxY = screenHeight - estimate * ix - 24 * u
+                if head.pixelY > maxY then
+                    top = top - (head.pixelY - maxY)
+                    nearBottom = true
+                elseif head.pixelY > maxY - 120 * ix then
+                    nearBottom = true
+                end
+                -- Whole pixels from this pass's projection: text stays sharp while
+                -- the camera is still (a moving camera blurs nothing it keeps).
+                left = left + math_floor(head.pixelX + left + 0.5) - (head.pixelX + left)
+                top = top + math_floor(head.pixelY + top + 0.5) - (head.pixelY + top)
 
-            local column = (cellIndex - 1) % COLUMNS
-            local row = math_floor((cellIndex - 1) / COLUMNS)
-            local u1, v1 = column * cellU, row * cellV
-            SetDrawOrigin(head.worldX, head.worldY, head.worldZ, 0)
-            DrawSpriteUv(TXD_NAME, active.textureName,
-                (left + width * 0.5) / screenWidth, (top + height * 0.5) / screenHeight,
-                spriteWidth, spriteHeight, u1, v1, u1 + cellU, v1 + cellV, 0.0, 255, 255, 255, 255)
-            ClearDrawOrigin()
+                local column = (cellIndex - 1) % COLUMNS
+                local row = math_floor((cellIndex - 1) / COLUMNS)
+                local u1, v1 = column * cellU, row * cellV
+                local cx, cy = (left + halfW) * invW, (top + halfH) * invH
+                preparedCount = preparedCount + 1
+                local slot = prepared[preparedCount]
+                slot.wx, slot.wy, slot.wz = head.worldX, head.worldY, head.worldZ
+                slot.cx, slot.cy, slot.sw, slot.sh = cx, cy, spriteWidth, spriteHeight
+                slot.u1, slot.v1, slot.u2, slot.v2 = u1, v1, u1 + cellU, v1 + cellV
+                slot.head = head
+
+                _SetDrawOrigin(head.worldX, head.worldY, head.worldZ, 0)
+                _DrawSpriteUv(TXD_NAME, tex, cx, cy, spriteWidth, spriteHeight,
+                    u1, v1, u1 + cellU, v1 + cellV, 0.0, 255, 255, 255, 255)
+            else
+                stillUnrevealed = true
+            end
         end
     end
+    if preparedCount > 0 then _ClearDrawOrigin() end
+    hasUnrevealed = stillUnrevealed
+    return preparedCount, nearBottom
 end
 
 -- Mash-session messages (imports/skillCheck/client.lua): the dial renders in
@@ -490,7 +590,7 @@ lib._interactionDuiMirror = function(message)
     elseif action == 'skill:start' and #skillReplay == 1 then
         skillReplay[2] = message
     end
-    if active then SendDuiMessage(active.object, json.encode(message)) end
+    if active then _SendDuiMessage(active.object, json.encode(message)) end
 end
 
 local function readProfile(data)
@@ -540,6 +640,7 @@ AddEventHandler('onClientResourceStop', function(resource)
     destroy(pending)
     destroy(active)
     retired, pending, active = {}, nil, nil
+    preparedCount, hasUnrevealed, hasHeld = 0, false, false
 end)
 
 lib._interactionDui = Dui

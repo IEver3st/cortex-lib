@@ -236,6 +236,19 @@ function classifyTextUi(text, parts) {
     return prose.length <= TEXT_UI_ACTION_MAX && !/\n/.test(text) ? 'action' : 'sentence';
 }
 
+function resolveTextUiIcon(icon) {
+    if (!icon) return null;
+    if (textUiIcons[icon]) return textUiIcons[icon];
+    if (typeof resolveMenuIcon === 'function') {
+        const resolved = resolveMenuIcon(icon);
+        if (resolved && resolved.type === 'path') {
+            return React.createElement('svg', { viewBox: '0 0 20 20', focusable: 'false', 'aria-hidden': 'true' },
+                React.createElement('path', { d: resolved.d }));
+        }
+    }
+    return null;
+}
+
 function TextUI({ open, text, position, icon, style, backdrop }) {
     const kit = window.CortexKit;
     const present = useOverlayPresence(open);
@@ -244,7 +257,7 @@ function TextUI({ open, text, position, icon, style, backdrop }) {
     const source = typeof text === 'string' ? text : '';
     const parts = parseTextUiParts(source);
     const mode = classifyTextUi(source, parts);
-    const iconEl = icon ? (textUiIcons[icon] || null) : null;
+    const iconEl = resolveTextUiIcon(icon);
     const keySize = mode === 'action' ? 'lg' : 'md';
     const className = ['textui', position || 'bottom-center', `textui--${mode}`, iconEl ? 'has-icon' : '',
         backdrop ? 'textui-backdrop' : '', open ? '' : 'is-leaving'].filter(Boolean).join(' ');

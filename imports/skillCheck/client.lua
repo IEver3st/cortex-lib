@@ -18,7 +18,45 @@ local function text(value, maximum)
 end
 
 local function key(value)
-    return type(value) == 'string' and (value:match('^[a-zA-Z0-9]$') or value == 'SPACE')
+    return type(value) == 'string' and (value:match('^[a-zA-Z0-9]$') or value:upper() == 'SPACE')
+end
+
+local function normalizeStages(rawStages, config)
+    if config.type ~= 'radial' or type(rawStages) ~= 'table' or #rawStages < 1 or #rawStages > 16 then
+        return nil
+    end
+    local count = 0
+    local stages = {}
+    for index, raw in pairs(rawStages) do
+        if type(index) ~= 'number' or index % 1 ~= 0 or index < 1 or index > #rawStages or type(raw) ~= 'table' then
+            return nil
+        end
+        local stageKey = raw.key ~= nil and raw.key or config.key
+        if not key(stageKey) then return nil end
+        local speed = number(raw.speed, config.speed, 0.1, 2)
+        local targetSize = number(raw.targetSize, config.targetSize, 0.04, 0.35)
+        local targetStart = number(raw.targetStart, config.targetStart, 0.1, 0.9)
+        if not speed or not targetSize or not targetStart or targetStart + targetSize > 1 then
+            return nil
+        end
+        count = count + 1
+        stages[index] = {
+            speed = speed,
+            targetSize = targetSize,
+            targetStart = targetStart,
+            key = stageKey:upper(),
+        }
+    end
+    if count ~= #rawStages then return nil end
+    return stages
+end
+
+local function scaleStageDuration(stages)
+    local total = 0
+    for index = 1, #stages do
+        total = total + math.max(7000, math.ceil(2500 / stages[index].speed))
+    end
+    return math.min(120000, math.max(10000, total))
 end
 
 local function normalize(data)
@@ -36,6 +74,18 @@ local function normalize(data)
         if not config[name] then return nil end
     end
     if config.targetStart + config.targetSize > 1 then return nil end
+    if data.stages ~= nil then
+        local stages = normalizeStages(data.stages, config)
+        if not stages then return nil end
+        config.stages = stages
+        config.speed = stages[1].speed
+        config.targetSize = stages[1].targetSize
+        config.targetStart = stages[1].targetStart
+        config.key = stages[1].key
+        if data.duration == nil and #stages > 1 then
+            config.duration = scaleStageDuration(stages)
+        end
+    end
     if config.type == 'mash' and not text(config.interactionId, 64) then return nil end
     if config.type ~= 'mash' and config.interactionId ~= nil then return nil end
     local keys = data.keys or { 'E', 'R', 'E', 'Q' }
@@ -187,6 +237,10 @@ local function isSkillCheckActive()
     return active ~= nil and active.owner == owner()
 end
 
+local function skillCheckActive()
+    return isSkillCheckActive()
+end
+
 RegisterNUICallback('skillReady', function(data, cb)
     local session = active
     if type(data) ~= 'table' or not session or data.session ~= session.id then cb({ ok = false, error = 'stale_session' }) return end
@@ -227,10 +281,12 @@ AddEventHandler('onClientResourceStop', function(resource)
 end)
 
 for name, fn in pairs({ skillCheck = skillCheck, cancelSkillCheck = cancelSkillCheck,
-    isSkillCheckActive = isSkillCheckActive, skillCheckPress = skillCheckPress }) do
+    isSkillCheckActive = isSkillCheckActive, skillCheckActive = skillCheckActive,
+    skillCheckPress = skillCheckPress }) do
     lib[name] = fn
     exports(name, fn)
 end
 
 lib._skillCheckRunning = function() return active ~= nil end
+lib._cancelSkillCheckForce = function() return finish(false, 'cancelled') end
 return skillCheck

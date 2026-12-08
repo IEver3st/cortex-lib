@@ -30,12 +30,25 @@ local SendNUIMessage = SendNUIMessage
 local Wait = Wait
 local World3dToScreen2d = World3dToScreen2d
 local GetGameTimer = GetGameTimer
+local _SetDrawOrigin = SetDrawOrigin
+local _ClearDrawOrigin = ClearDrawOrigin
+local _DrawSprite = DrawSprite
+local _IsPauseMenuActive = type(IsPauseMenuActive) == 'function' and IsPauseMenuActive or nil
+local _IsPlayerFreeAiming = type(IsPlayerFreeAiming) == 'function' and IsPlayerFreeAiming or nil
+local _PlayerId = type(PlayerId) == 'function' and PlayerId or nil
+local _DisableControlAction = type(DisableControlAction) == 'function' and DisableControlAction or nil
+local _IsDisabledControlJustPressed = type(IsDisabledControlJustPressed) == 'function' and IsDisabledControlJustPressed or nil
+local _IsNuiFocused = type(IsNuiFocused) == 'function' and IsNuiFocused or nil
+local wheelSupported = _DisableControlAction ~= nil and _IsDisabledControlJustPressed ~= nil
+local cachedPlayerId = nil
 local playerCache = lib.cache
 -- Opt-in capture labels (client/profile.lua); nil outside the game.
 local profile = rawget(lib, '_profile')
 
 -- Prompts within this fraction of screen height of a list head merge into it.
 local LIST_MERGE_RATIO = 0.06
+-- Co-located prompts on the same entity stay merged even when the camera is very close.
+local SAME_ENTITY_MERGE_SQUARED = 0.35 * 0.35
 -- Markers closer than this merge into one marker (and hide under a prompt).
 local MARKER_MERGE_RATIO = 0.035
 local MAX_WORLD_ITEMS = 16
@@ -61,9 +74,6 @@ local IDLE_FAR_GAP = 8.0
 -- 99 INPUT_VEH_SELECT_NEXT_WEAPON, 115 INPUT_VEH_FLY_SELECT_NEXT_WEAPON,
 -- 261 INPUT_PREV_WEAPON, 262 INPUT_NEXT_WEAPON (all mouse wheel),
 -- 241 INPUT_CURSOR_SCROLL_UP, 242 INPUT_CURSOR_SCROLL_DOWN.
-local WHEEL_BLOCKED_CONTROLS = { 14, 15, 16, 17, 99, 115, 261, 262 }
-local WHEEL_UP_CONTROLS = { 15, 17, 241 }
-local WHEEL_DOWN_CONTROLS = { 14, 16, 242 }
 
 local started = true
 local nuiReady = false
@@ -99,7 +109,26 @@ local CULL_MAX_MS = 500
 -- held back, and a held move is sent on the next allowed frame because the
 -- comparison is always against what was last sent.
 local MOVE_SEND_INTERVAL_MS = 15
+-- While prompts/markers are drawn natively (SetDrawOrigin resolves at render
+-- time with the live camera), full projection/clustering/arbitration runs at
+-- 20 Hz unless input, registry state, holds, or DUI lifecycle need a full pass.
+local FAST_REBUILD_MS = 50
 local frameNow, lastMoveSentAt = 0, nil
+local fast = {
+    passAt = -math_huge,
+    waitMs = -1,
+    frameCount = 0,
+    markerCount = 0,
+    clusterCount = 0,
+    focused = false,
+    anyHold = false,
+    markerFading = false,
+    nearBottom = false,
+    drawnMoving = false,
+    width = -1,
+    height = -1,
+    wheelDelta = nil,
+}
 local frameDescriptors = {}
 local lastFrameDescriptors = {}
 local lastWorldCount = 0
@@ -185,18 +214,48 @@ local function ensureMarkerTexture()
     return true
 end
 
--- Draws this frame's marker heads. Called every frame while any is staged.
-local function drawMarkers(count, width, height)
-    if count == 0 or not ensureMarkerTexture() then return end
-    local unit = math_max(0.72, math_min(width, height) / 1080) * uiScale * promptScale
+-- Draws this frame's marker heads and caches their sprite sizes for fast redraws.
+local function drawMarkers(count, width, height, unit)
+    if count == 0 or not ensureMarkerTexture() then return false end
+    local scaleUnit = (unit or math_max(0.72, math_min(width, height) / 1080) * uiScale) * promptScale
+    local invW, invH = 1.0 / width, 1.0 / height
+    local anyFading = false
     for index = 1, count do
         local marker = nativeMarkers[index]
-        local size = MARKER_UNITS * unit * marker.scale
-        SetDrawOrigin(marker.x, marker.y, marker.z, 0)
-        DrawSprite(MARKER_TXD, MARKER_TEXTURE, 0.0, 0.0, size / width, size / height, 0.0, 255, 255, 255,
-            math_floor(marker.alpha * 255 + 0.5))
-        ClearDrawOrigin()
+        local size = MARKER_UNITS * scaleUnit * marker.scale
+        local wNorm, hNorm = size * invW, size * invH
+        local alpha255 = math_floor(marker.alpha * 255 + 0.5)
+        marker.wNorm, marker.hNorm, marker.alpha255 = wNorm, hNorm, alpha255
+        if marker.fading then anyFading = true end
+        _SetDrawOrigin(marker.x, marker.y, marker.z, 0)
+        _DrawSprite(MARKER_TXD, MARKER_TEXTURE, 0.0, 0.0, wNorm, hNorm, 0.0, 255, 255, 255, alpha255)
     end
+    _ClearDrawOrigin()
+    return anyFading
+end
+
+local function drawPreparedMarkers(count, now)
+    if count == 0 or not markerTextureReady then return end
+    local stillFading = false
+    for index = 1, count do
+        local marker = nativeMarkers[index]
+        local alpha255 = marker.alpha255
+        if fast.markerFading and marker.fading then
+            local fadeIn = (now - marker.since) / MARKER_FADE_IN_MS
+            if fadeIn >= 1.0 then
+                fadeIn = 1.0
+                marker.fading = false
+            else
+                stillFading = true
+            end
+            alpha255 = math_floor(marker.baseAlpha * fadeIn * 255 + 0.5)
+            marker.alpha255 = alpha255
+        end
+        _SetDrawOrigin(marker.x, marker.y, marker.z, 0)
+        _DrawSprite(MARKER_TXD, MARKER_TEXTURE, 0.0, 0.0, marker.wNorm, marker.hNorm, 0.0, 255, 255, 255, alpha255)
+    end
+    _ClearDrawOrigin()
+    fast.markerFading = stillFading
 end
 
 -- Character select (LocalPlayer.state.cortexCharacterSelect) hides every
@@ -212,6 +271,9 @@ local preferenceKey = nil
 local processing = false
 local refreshPending = false
 local frameStamp = 0
+local readStamp = 0
+local proj = { count = 0, x = {}, y = {}, z = {}, on = {}, sx = {}, sy = {} }
+local rebuildVisibleKeys
 
 -- Reused per-frame scratch space (allocation-free steady state).
 local promptCandidates = {}
@@ -400,6 +462,13 @@ local function hideWorldFrame(keepReach)
     clearArray(lastFrameDescriptors)
     lastWorldCount = 0
     worldFrameVisible = false
+    fast.waitMs = -1
+    fast.frameCount = 0
+    fast.clusterCount = 0
+    fast.markerCount = 0
+    fast.focused = false
+    fast.wheelDelta = nil
+    if rebuildVisibleKeys then rebuildVisibleKeys() end
 end
 
 local function defaultMarkerDistance(maxDistance)
@@ -601,6 +670,7 @@ local function sendCurrentInteractions(force)
     if force or not presentationItemsEqual(screenItems, lastScreenItems) then
         lastScreenItems = screenItems
         send({ action = 'interaction:update', data = { items = screenItems } })
+        if rebuildVisibleKeys then rebuildVisibleKeys() end
     end
     startWorldWorker()
 end
@@ -658,20 +728,20 @@ local function sendLayout(force)
 end
 
 local function readEntityCoords(entity, reads)
-    if reads.coordsStamp ~= frameStamp then
+    if reads.coordsStamp ~= readStamp then
         reads.coords = GetEntityCoords(entity)
-        reads.coordsStamp = frameStamp
+        reads.coordsStamp = readStamp
     end
     return reads.coords
 end
 
 local function readEntityOffset(descriptor)
     local reads = descriptor.offsetReads
-    if reads.stamp ~= frameStamp then
+    if reads.stamp ~= readStamp then
         reads.coords = GetOffsetFromEntityInWorldCoords(
             descriptor.entity, descriptor.offsetX, descriptor.offsetY, descriptor.offsetZ
         )
-        reads.stamp = frameStamp
+        reads.stamp = readStamp
     end
     return reads.coords
 end
@@ -683,9 +753,9 @@ local function resolveAnchor(descriptor)
 
     local entity = descriptor.entity
     local reads = descriptor.entityReads
-    if reads.existsStamp ~= frameStamp then
+    if reads.existsStamp ~= readStamp then
         reads.exists = DoesEntityExist(entity)
-        reads.existsStamp = frameStamp
+        reads.existsStamp = readStamp
     end
     if not reads.exists then
         descriptor.entityModel = nil
@@ -700,9 +770,9 @@ local function resolveAnchor(descriptor)
     then
         -- Keep each descriptor's existing model-check schedule. Only coalesce
         -- requests made in this pass, never extend the 15-pass freshness window.
-        if reads.modelStamp ~= frameStamp then
+        if reads.modelStamp ~= readStamp then
             reads.model = GetEntityModel(entity)
-            reads.modelStamp = frameStamp
+            reads.modelStamp = readStamp
         end
         entityModel = reads.model
         descriptor.modelSeen = entityModel
@@ -725,9 +795,9 @@ local function resolveAnchor(descriptor)
     local boneReads = descriptor.boneReads
     if descriptor.boneIndex == nil or descriptor.entityModel ~= entityModel then
         descriptor.entityModel = entityModel
-        if boneReads.lookupStamp ~= frameStamp then
+        if boneReads.lookupStamp ~= readStamp then
             boneReads.index = GetEntityBoneIndexByName(entity, descriptor.bone)
-            boneReads.lookupStamp = frameStamp
+            boneReads.lookupStamp = readStamp
         end
         local boneIndex = boneReads.index
         descriptor.boneIndex = boneIndex ~= -1 and boneIndex or nil
@@ -736,9 +806,9 @@ local function resolveAnchor(descriptor)
     local boneIndex = descriptor.boneIndex
     if boneIndex == nil then return nil end
 
-    if boneReads.positionStamp ~= frameStamp or boneReads.positionIndex ~= boneIndex then
+    if boneReads.positionStamp ~= readStamp or boneReads.positionIndex ~= boneIndex then
         boneReads.coords = GetEntityBonePosition_2(entity, boneIndex)
-        boneReads.positionStamp = frameStamp
+        boneReads.positionStamp = readStamp
         boneReads.positionIndex = boneIndex
     end
     local coords = boneReads.coords
@@ -755,6 +825,22 @@ local function resolveAnchor(descriptor)
     return coords.x + offsetCoords.x - entityCoords.x,
         coords.y + offsetCoords.y - entityCoords.y,
         coords.z + offsetCoords.z - entityCoords.z
+end
+
+local function projectPoint(x, y, z)
+    local px, py, pz = proj.x, proj.y, proj.z
+    local count = proj.count
+    for index = 1, count do
+        if px[index] == x and py[index] == y and pz[index] == z then
+            return proj.on[index], proj.sx[index], proj.sy[index]
+        end
+    end
+    local onScreen, screenX, screenY = World3dToScreen2d(x, y, z)
+    count = count + 1
+    proj.count = count
+    px[count], py[count], pz[count] = x, y, z
+    proj.on[count], proj.sx[count], proj.sy[count] = onScreen, screenX, screenY
+    return onScreen, screenX, screenY
 end
 
 -- Returns a ped that exists, or nil. The cache can trail a respawn or model
@@ -780,8 +866,16 @@ end
 
 local function finiteCoords(coords)
     if coords == nil then return nil end
-    local ok, x, y, z = pcall(readCoords, coords)
-    if not ok or not isFiniteNumber(x) or not isFiniteNumber(y) or not isFiniteNumber(z) then
+    local kind = type(coords)
+    local x, y, z
+    if kind == 'vector3' or (kind == 'table' and getmetatable(coords) == nil) then
+        x, y, z = coords.x, coords.y, coords.z
+    else
+        local ok
+        ok, x, y, z = pcall(readCoords, coords)
+        if not ok then return nil end
+    end
+    if not isFiniteNumber(x) or not isFiniteNumber(y) or not isFiniteNumber(z) then
         return nil
     end
     return x, y, z
@@ -804,34 +898,49 @@ local function acquireCluster(index)
     return cluster
 end
 
-local function anyControlJustPressed(controls)
-    for index = 1, #controls do
-        if IsDisabledControlJustPressed(0, controls[index]) then return true end
-    end
-    return false
+local function getPlayerId()
+    local pid = playerCache and playerCache.playerId
+    if pid ~= nil then return pid end
+    if cachedPlayerId == nil and _PlayerId then cachedPlayerId = _PlayerId() end
+    return cachedPlayerId
 end
 
 -- True while the wheel may be taken: never over the pause menu or while the
 -- player is free-aiming (weapon switching stays theirs).
 local function canTakeWheel()
-    if type(IsPauseMenuActive) == 'function' and IsPauseMenuActive() then return false end
-    if type(IsPlayerFreeAiming) == 'function' and type(PlayerId) == 'function'
-        and IsPlayerFreeAiming(PlayerId())
-    then
-        return false
+    if not wheelSupported then return false end
+    if _IsPauseMenuActive and _IsPauseMenuActive() then return false end
+    if _IsPlayerFreeAiming then
+        local pid = getPlayerId()
+        if pid ~= nil and _IsPlayerFreeAiming(pid) then return false end
     end
-    return type(DisableControlAction) == 'function' and type(IsDisabledControlJustPressed) == 'function'
+    return true
 end
 
 -- Returns -1 (up), 1 (down) or 0 after blocking the native wheel inputs.
 local function readWheel()
-    for index = 1, #WHEEL_BLOCKED_CONTROLS do
-        DisableControlAction(0, WHEEL_BLOCKED_CONTROLS[index], true)
+    _DisableControlAction(0, 14, true)
+    _DisableControlAction(0, 15, true)
+    _DisableControlAction(0, 16, true)
+    _DisableControlAction(0, 17, true)
+    if not playerCache or playerCache.vehicle ~= 0 then
+        _DisableControlAction(0, 99, true)
+        _DisableControlAction(0, 115, true)
     end
+    _DisableControlAction(0, 261, true)
+    _DisableControlAction(0, 262, true)
 
     local delta = 0
-    if anyControlJustPressed(WHEEL_UP_CONTROLS) then delta = delta - 1 end
-    if anyControlJustPressed(WHEEL_DOWN_CONTROLS) then delta = delta + 1 end
+    if _IsDisabledControlJustPressed(0, 15) or _IsDisabledControlJustPressed(0, 17)
+        or _IsDisabledControlJustPressed(0, 241)
+    then
+        delta = delta - 1
+    end
+    if _IsDisabledControlJustPressed(0, 14) or _IsDisabledControlJustPressed(0, 16)
+        or _IsDisabledControlJustPressed(0, 242)
+    then
+        delta = delta + 1
+    end
     if invertScroll then delta = -delta end
     return delta
 end
@@ -938,13 +1047,15 @@ local function buildWorldFrame()
     end
 
     frameStamp = frameStamp + 1
+    readStamp = readStamp + 1
+    proj.count = 0
     local stamp = frameStamp
     -- A player-anchored list can reuse the reads just validated above. This
     -- expires with the pass, including after a respawn or cache fallback.
     local pedReads = worldEntityReads[ped]
     if pedReads then
-        pedReads.exists, pedReads.existsStamp = true, stamp
-        pedReads.coords, pedReads.coordsStamp = pedCoords, stamp
+        pedReads.exists, pedReads.existsStamp = true, readStamp
+        pedReads.coords, pedReads.coordsStamp = pedCoords, readStamp
     end
     local now = GetGameTimer()
     frameNow = now
@@ -965,12 +1076,15 @@ local function buildWorldFrame()
     end
     local promptCount, markerCount = 0, 0
     local anyInRange = false
+    local anyHoldActive = false
     local nearestGap = math_huge
 
     -- 1. Project every anchor inside its outer range.
     for index = 1, #worldInteractions do
         local descriptor = worldInteractions[index]
+        descriptor.worldIndex = index
         descriptor.tier = nil
+        if descriptor.frameItem.holdActive then anyHoldActive = true end
         local x, y, z
         local culledUntil = descriptor.culledUntil
         if culledUntil and now >= descriptor.culledAt and now < culledUntil then
@@ -1003,7 +1117,7 @@ local function buildWorldFrame()
                 anyInRange = true
                 local inPromptRange = distanceSquared <= promptSquared
                 if inPromptRange then descriptor.promptStamp = stamp end
-                local onScreen, screenX, screenY = World3dToScreen2d(x, y, z)
+                local onScreen, screenX, screenY = projectPoint(x, y, z)
 
                 if onScreen
                     and isFiniteNumber(screenX) and isFiniteNumber(screenY)
@@ -1052,6 +1166,44 @@ local function buildWorldFrame()
             end
         end
     end
+    -- Promote in-range co-located entity siblings so look-cone enter/exit
+    -- hysteresis never splits prompts anchored to the same vehicle/prop point.
+    if promptCount > 0 and markerCount > 0 then
+        local keptMarkers = 0
+        for mIndex = 1, markerCount do
+            local descriptor = markerCandidates[mIndex]
+            local promoted = false
+            if descriptor.promptStamp == stamp and descriptor.entity then
+                for pIndex = 1, promptCount do
+                    local head = promptCandidates[pIndex]
+                    if head.entity == descriptor.entity then
+                        local wx = descriptor.worldX - head.worldX
+                        local wy = descriptor.worldY - head.worldY
+                        local wz = descriptor.worldZ - head.worldZ
+                        if (wx * wx) + (wy * wy) + (wz * wz) <= SAME_ENTITY_MERGE_SQUARED then
+                            promoted = true
+                            break
+                        end
+                    end
+                end
+            end
+            if promoted then
+                descriptor.attendStamp = stamp
+                descriptor.tier = 'prompt'
+                promptCount = promptCount + 1
+                local slot = promptCount
+                while slot > 1 and promptCandidates[slot - 1].worldIndex > descriptor.worldIndex do
+                    promptCandidates[slot] = promptCandidates[slot - 1]
+                    slot = slot - 1
+                end
+                promptCandidates[slot] = descriptor
+            else
+                keptMarkers = keptMarkers + 1
+                markerCandidates[keptMarkers] = descriptor
+            end
+        end
+        markerCount = keptMarkers
+    end
     clearArray(promptCandidates, promptCount + 1)
     if profiling then
         profile.leave()
@@ -1069,9 +1221,17 @@ local function buildWorldFrame()
 
         for clusterIndex = 1, clusterCount do
             local cluster = clusters[clusterIndex]
-            local dx = descriptor.pixelX - cluster.head.pixelX
-            local dy = descriptor.pixelY - cluster.head.pixelY
-            if (dx * dx) + (dy * dy) <= mergeSquared then
+            local head = cluster.head
+            local dx = descriptor.pixelX - head.pixelX
+            local dy = descriptor.pixelY - head.pixelY
+            local merged = (dx * dx) + (dy * dy) <= mergeSquared
+            if not merged and descriptor.entity and descriptor.entity == head.entity then
+                local wx = descriptor.worldX - head.worldX
+                local wy = descriptor.worldY - head.worldY
+                local wz = descriptor.worldZ - head.worldZ
+                merged = (wx * wx) + (wy * wy) + (wz * wz) <= SAME_ENTITY_MERGE_SQUARED
+            end
+            if merged then
                 target = cluster
                 break
             end
@@ -1245,7 +1405,13 @@ local function buildWorldFrame()
 
         takesWheel = canTakeWheel()
         if takesWheel then
-            local delta = readWheel()
+            local delta
+            if fast.wheelDelta ~= nil then
+                delta = fast.wheelDelta
+                fast.wheelDelta = nil
+            else
+                delta = readWheel()
+            end
             -- A hold in progress freezes the selection: scrolling cannot move
             -- a consumer's running hold onto a different row.
             if delta ~= 0 and not holding then
@@ -1258,6 +1424,7 @@ local function buildWorldFrame()
                 expandedUntil = now + LIST_EXPAND_MS
             end
         end
+        fast.wheelDelta = nil
 
         focused.selectedIndex = selected
         selectedKey = rows[selected].key
@@ -1392,7 +1559,9 @@ local function buildWorldFrame()
                 -- A new marker fades in over MARKER_FADE_IN_MS.
                 if descriptor.markerStamp ~= stamp - 1 then descriptor.markerSince = now end
                 descriptor.markerStamp = stamp
-                local fadeIn = math_min(1.0, (now - descriptor.markerSince) / MARKER_FADE_IN_MS)
+                local elapsed = now - descriptor.markerSince
+                local fadeIn = math_min(1.0, elapsed / MARKER_FADE_IN_MS)
+                local baseAlpha = 0.42 + near * 0.5
 
                 local marker = nativeMarkers[markerHeadCount]
                 if not marker then
@@ -1400,16 +1569,19 @@ local function buildWorldFrame()
                     nativeMarkers[markerHeadCount] = marker
                 end
                 marker.id, marker.owner = descriptor.id, descriptor.owner
+                marker.descriptor = descriptor
                 marker.x, marker.y, marker.z = descriptor.worldX, descriptor.worldY, descriptor.worldZ
                 marker.distance, marker.fade = descriptor.distance, near
-                marker.alpha = (0.42 + near * 0.5) * fadeIn
+                marker.baseAlpha, marker.since = baseAlpha, descriptor.markerSince
+                marker.fading = fadeIn < 1.0
+                marker.alpha = baseAlpha * fadeIn
                 marker.scale = math_max(0.96, math_min(1.02, 1.035 - descriptor.distance * 0.025))
             end
         end
     end
     clearArray(markerHeads, markerHeadCount + 1)
     clearArray(nativeMarkers, markerHeadCount + 1)
-    drawMarkers(markerHeadCount, screenWidth, screenHeight)
+    local anyMarkerFading = drawMarkers(markerHeadCount, screenWidth, screenHeight, unit)
 
     -- Everything not presented as an actionable row is not visible.
     for index = 1, #worldInteractions do
@@ -1444,10 +1616,48 @@ local function buildWorldFrame()
         end
     end
 
+    local duiDrawnCount, nearBottom = 0, false
     if duiFeed then
         -- Content changes go to the DUI; positions are drawn here every frame.
         worldDui.publish(now, stamp, frameChanged == 'full', promptScale)
-        if duiMode then worldDui.draw(now, clusters, clusterCount, screenWidth, screenHeight, promptUnit, unit) end
+        if duiMode then
+            duiDrawnCount, nearBottom = worldDui.draw(now, clusters, clusterCount, screenWidth, screenHeight, promptUnit, unit)
+        end
+    end
+
+    -- Detect whether any drawn entity anchor moved since the previous full pass,
+    -- so moving vehicles still update their draw origin every frame while
+    -- stationary props/vehicles skip entity natives on fast draw frames.
+    local drawnMoving = false
+    for clusterIndex = 1, clusterCount do
+        local head = clusters[clusterIndex].head
+        if head.entity then
+            if head.prevDrawnStamp == stamp - 1 then
+                local mdx = head.worldX - head.prevDrawnX
+                local mdy = head.worldY - head.prevDrawnY
+                local mdz = head.worldZ - head.prevDrawnZ
+                if (mdx * mdx) + (mdy * mdy) + (mdz * mdz) > 0.000225 then
+                    drawnMoving = true
+                end
+            end
+            head.prevDrawnX, head.prevDrawnY, head.prevDrawnZ = head.worldX, head.worldY, head.worldZ
+            head.prevDrawnStamp = stamp
+        end
+    end
+    for markerIndex = 1, markerHeadCount do
+        local desc = nativeMarkers[markerIndex].descriptor
+        if desc and desc.entity then
+            if desc.prevDrawnStamp == stamp - 1 then
+                local mdx = desc.worldX - desc.prevDrawnX
+                local mdy = desc.worldY - desc.prevDrawnY
+                local mdz = desc.worldZ - desc.prevDrawnZ
+                if (mdx * mdx) + (mdy * mdy) + (mdz * mdz) > 0.000225 then
+                    drawnMoving = true
+                end
+            end
+            desc.prevDrawnX, desc.prevDrawnY, desc.prevDrawnZ = desc.worldX, desc.worldY, desc.worldZ
+            desc.prevDrawnStamp = stamp
+        end
     end
 
     if profiling then profile.leave() end
@@ -1464,10 +1674,23 @@ local function buildWorldFrame()
         waitMs = IDLE_NEAR_WAIT_MS
     end
 
+    fast.wheelDelta = nil
+    fast.passAt = now
+    fast.waitMs = waitMs
+    fast.frameCount = frameCount
+    fast.clusterCount = duiDrawnCount
+    fast.markerCount = markerHeadCount
+    fast.focused = worldListHint
+    fast.anyHold = anyHoldActive
+    fast.markerFading = anyMarkerFading
+    fast.nearBottom = nearBottom
+    fast.drawnMoving = drawnMoving
+    fast.width, fast.height = screenWidth, screenHeight
+
     return frameCount, frameChanged, waitMs
 end
 
-local function commitWorldFrame(frameCount)
+local function commitWorldFrame(frameCount, rebuildKeys)
     for index = 1, frameCount do
         local descriptor = frameDescriptors[index]
         descriptor.lastSentPixelX = descriptor.framePixelX
@@ -1481,9 +1704,73 @@ local function commitWorldFrame(frameCount)
     clearArray(lastFrameDescriptors, frameCount + 1)
     lastWorldCount = frameCount
     worldFrameDirty = false
+    if rebuildKeys and rebuildVisibleKeys then rebuildVisibleKeys() end
+end
+
+local function tryFastDrawFrame()
+    if worldFrameDirty or refreshPending or suppressed or fast.waitMs ~= 0 then return false end
+    if fast.nearBottom or fast.anyHold then return false end
+    if fast.clusterCount == 0 and fast.markerCount == 0 then return false end
+
+    local screenWidth = lastWidth > 0 and lastWidth or 1920
+    local screenHeight = lastHeight > 0 and lastHeight or 1080
+    if screenWidth ~= fast.width or screenHeight ~= fast.height then return false end
+
+    local now = GetGameTimer()
+    if now < fast.passAt or (now - fast.passAt) >= FAST_REBUILD_MS then return false end
+    if expandedUntil > 0 and now >= expandedUntil then return false end
+
+    local unit = math_max(0.72, math_min(screenWidth, screenHeight) / 1080) * uiScale
+    local promptUnit = unit * promptScale
+    if fast.clusterCount > 0 then
+        if not duiMode or not worldDui or not worldDui.canFastDraw(now, promptUnit, promptScale, true) then return false end
+    elseif fast.frameCount > 0 then
+        return false
+    elseif worldDui and duiFeed and not (duiMode and worldDui.canFastDraw(now, promptUnit, promptScale, false)) then
+        return false
+    end
+
+    if fast.focused then
+        if not canTakeWheel() then return false end
+        local delta = readWheel()
+        if delta ~= 0 then
+            fast.wheelDelta = delta
+            return false
+        end
+    end
+
+    if fast.drawnMoving then
+        readStamp = readStamp + 1
+        if fast.clusterCount > 0 then
+            for index = 1, worldDui.getPreparedCount() do
+                local head = worldDui.getPreparedHead(index)
+                if head and head.entity then
+                    local x, y, z = resolveAnchor(head)
+                    if not x then return false end
+                    worldDui.setPreparedOrigin(index, x, y, z)
+                end
+            end
+        end
+        for index = 1, fast.markerCount do
+            local marker = nativeMarkers[index]
+            local desc = marker.descriptor
+            if desc and desc.entity then
+                local x, y, z = resolveAnchor(desc)
+                if not x then return false end
+                marker.x, marker.y, marker.z = x, y, z
+            end
+        end
+    end
+
+    frameNow = now
+    if fast.markerCount > 0 then drawPreparedMarkers(fast.markerCount, now) end
+    if fast.clusterCount > 0 then worldDui.drawPrepared() end
+    return true
 end
 
 local function updateWorldFrame()
+    if tryFastDrawFrame() then return 0 end
+
     processing = true
     local frameCount, frameChanged, waitMs = buildWorldFrame()
 
@@ -1497,12 +1784,12 @@ local function updateWorldFrame()
                 nuiWorldShown = false
             end
             setListHint(worldListHint)
-            if frameChanged then commitWorldFrame(frameCount) end
+            if frameChanged then commitWorldFrame(frameCount, frameChanged == 'full') end
         elseif frameChanged == 'full' or not nuiWorldShown then
             setListHint(false)
             send(worldFrameMessage)
             nuiWorldShown = true
-            commitWorldFrame(frameCount)
+            commitWorldFrame(frameCount, true)
             lastMoveSentAt = frameNow
         elseif frameChanged == 'move' and (not lastMoveSentAt or frameNow < lastMoveSentAt
             or frameNow - lastMoveSentAt >= MOVE_SEND_INTERVAL_MS)
@@ -1517,7 +1804,7 @@ local function updateWorldFrame()
             end
             clearArray(worldPositions, frameCount * 3 + 1)
             send(worldMoveMessage)
-            commitWorldFrame(frameCount)
+            commitWorldFrame(frameCount, false)
         end
 
         worldFrameVisible = true
@@ -1594,7 +1881,10 @@ CreateThread(function()
     end
 end)
 
-local IsRawKeyDown = IsRawKeyDown
+do
+local IsRawKeyDown = type(IsRawKeyDown) == 'function' and IsRawKeyDown or nil
+local hasRawKeySupport = IsRawKeyDown ~= nil and _IsNuiFocused ~= nil and _IsPauseMenuActive ~= nil
+local PRESSED_POLL_MS = 33
 local KEY_CODES = {
     SPACE = 0x20, SPACEBAR = 0x20, ENTER = 0x0D, RETURN = 0x0D, TAB = 0x09, ESC = 0x1B, ESCAPE = 0x1B,
     BACKSPACE = 0x08, BACK = 0x08, BKSP = 0x08, SHIFT = 0x10, LSHIFT = 0xA0, RSHIFT = 0xA1,
@@ -1608,10 +1898,12 @@ local KEY_CODES = {
 }
 local SIDED_KEY_CODES = { LSHIFT = 0xA0, RSHIFT = 0xA1, LCTRL = 0xA2, RCTRL = 0xA3, LALT = 0xA4, RALT = 0xA5 }
 local keyCodeCache = {}
-local visibleKeyLabels, visibleKeySeen = {}, {}
-local pressedKeys = {}
+local visibleKeyLabels, visibleKeyCodes, visibleKeySeen = {}, {}, {}
+local visibleKeyCount = 0
+local pressedKeys, lastPressedKeys = {}, {}
+local lastPressedCount = 0
 local pressedMessage = { action = 'interaction:pressed', data = { keys = pressedKeys } }
-local lastPressedSignature = ''
+local pressedWorkerRunning = false
 
 local function virtualKeyForToken(token)
     if #token == 1 then
@@ -1656,20 +1948,71 @@ local function trackVisibleKey(count, key)
     local label = key:upper():match('^%s*(.-)%s*$')
     if label == '' or visibleKeySeen[label] then return count end
     visibleKeySeen[label] = true
+    local codes = virtualKeysForLabel(label)
+    if codes == false then return count end
     count = count + 1
     visibleKeyLabels[count] = label
+    visibleKeyCodes[count] = codes
     return count
 end
 
 local function allKeysDown(codes)
-    if codes == false then return false end
     for index = 1, #codes do
         if not IsRawKeyDown(codes[index]) then return false end
     end
     return true
 end
 
-local function updatePressedKeys()
+local function publishPressedKeys(downCount)
+    local changed = downCount ~= lastPressedCount
+    if not changed then
+        for index = 1, downCount do
+            if pressedKeys[index] ~= lastPressedKeys[index] then
+                changed = true
+                break
+            end
+        end
+    end
+    if not changed then return end
+
+    clearArray(pressedKeys, downCount + 1)
+    for index = 1, downCount do lastPressedKeys[index] = pressedKeys[index] end
+    clearArray(lastPressedKeys, downCount + 1)
+    lastPressedCount = downCount
+
+    send(pressedMessage)
+    local mirrorToWorldDui = rawget(lib, '_interactionDuiMirror')
+    if type(mirrorToWorldDui) == 'function' then mirrorToWorldDui(pressedMessage) end
+end
+
+local function pollPressedKeys()
+    local downCount = 0
+    if visibleKeyCount > 0 and not _IsNuiFocused() and not _IsPauseMenuActive() then
+        for index = 1, visibleKeyCount do
+            if allKeysDown(visibleKeyCodes[index]) then
+                downCount = downCount + 1
+                pressedKeys[downCount] = visibleKeyLabels[index]
+            end
+        end
+    end
+    publishPressedKeys(downCount)
+    return visibleKeyCount > 0
+end
+
+local function startPressedKeyWorker()
+    if pressedWorkerRunning or not hasRawKeySupport or not started or not nuiReady or visibleKeyCount == 0 then return end
+    pressedWorkerRunning = true
+    CreateThread(function()
+        while started and nuiReady and pollPressedKeys() do
+            Wait(PRESSED_POLL_MS)
+        end
+        if lastPressedCount > 0 then publishPressedKeys(0) end
+        pressedWorkerRunning = false
+    end)
+end
+
+rebuildVisibleKeys = function()
+    if not hasRawKeySupport then return end
     local count = 0
     for label in pairs(visibleKeySeen) do visibleKeySeen[label] = nil end
 
@@ -1688,35 +2031,15 @@ local function updatePressedKeys()
         end
     end
 
-    local downCount = 0
-    if count > 0 and not IsNuiFocused() and not IsPauseMenuActive() then
-        for index = 1, count do
-            local label = visibleKeyLabels[index]
-            if allKeysDown(virtualKeysForLabel(label)) then
-                downCount = downCount + 1
-                pressedKeys[downCount] = label
-            end
-        end
+    clearArray(visibleKeyLabels, count + 1)
+    clearArray(visibleKeyCodes, count + 1)
+    visibleKeyCount = count
+    if count > 0 then
+        startPressedKeyWorker()
+    elseif lastPressedCount > 0 then
+        publishPressedKeys(0)
     end
-    clearArray(pressedKeys, downCount + 1)
-
-    local signature = table.concat(pressedKeys, '\0')
-    if signature ~= lastPressedSignature then
-        lastPressedSignature = signature
-        send(pressedMessage)
-        local mirrorToWorldDui = rawget(lib, '_interactionDuiMirror')
-        if type(mirrorToWorldDui) == 'function' then mirrorToWorldDui(pressedMessage) end
-    end
-
-    return count > 0
 end
-
-if type(IsRawKeyDown) == 'function' and type(IsNuiFocused) == 'function' and type(IsPauseMenuActive) == 'function' then
-    CreateThread(function()
-        while started do
-            Wait((nuiReady and updatePressedKeys()) and 0 or 200)
-        end
-    end)
 end
 
 startWorldWorker = function()

@@ -34,6 +34,8 @@ local function boot(options)
         created = {}, destroyed = {}, sent = {}, sprites = {}, prints = {}, decoded = {},
         clock = 1000, camX = 0.5, available = false, textures = 0, width = 1920, height = 1080,
         player = { x = 0.0, y = 0.0, z = 0.0 }, invoking = 'emotes',
+        projections = 0, wheelControl = nil,
+        entities = { [1] = { x = 0.0, y = 0.0, z = 0.0 } },
     }
     lib = {
         isInternalResource = function() return true end,
@@ -65,13 +67,16 @@ local function boot(options)
     function GetGameTimer() return s.clock end
     function PlayerPedId() return 1 end
     function PlayerId() return 0 end
-    function DoesEntityExist(entity) return entity == 1 end
-    function GetEntityCoords() return s.player end
+    function DoesEntityExist(entity) return entity == 1 or s.entities[entity] ~= nil end
+    function GetEntityCoords(entity) return s.entities[entity] or s.player end
     function GetEntityModel() return 1 end
     -- A camera turn moves every anchor's projection sideways.
-    function World3dToScreen2d(x, _, z) return true, s.camX + x * 0.1, 0.5 + z * 0.1 end
+    function World3dToScreen2d(x, _, z)
+        s.projections = s.projections + 1
+        return true, s.camX + x * 0.1, 0.5 + z * 0.1
+    end
     function DisableControlAction() end
-    function IsDisabledControlJustPressed() return false end
+    function IsDisabledControlJustPressed(_, control) return s.wheelControl == control end
     function IsPauseMenuActive() return false end
     function IsPlayerFreeAiming() return false end
     function CreateRuntimeTxd(name) return name end
@@ -255,9 +260,10 @@ frame(300)
 assert(#s.sent == duiBefore + 2, 'and not after')
 
 -- Flip with hysteresis; a flipped cell shows once the flip is painted.
+-- Camera-driven flips are picked up on the next full pass (>= 50 ms cadence).
 s.camX = 0.625 -- screen x 0.725 (a whole pixel, so no snap offset)
 spritesBefore = #s.sprites
-frame()
+frame(60)
 assert(lastState().cells[1].flipped == true, 'past 0.70 the list flips left')
 frame()
 assert(#s.sprites == spritesBefore, 'not drawn until the flip is painted')
@@ -267,14 +273,14 @@ sprite = s.sprites[#s.sprites]
 assert(#s.sprites == spritesBefore + 1 and near(sprite.x, (240 - 432) / 1920), 'then drawn from the right anchor')
 s.camX = 0.57 -- 0.67
 duiBefore = #s.sent
-frame()
+frame(60)
 assert(#s.sent == duiBefore and #s.sprites == spritesBefore + 2, 'between 0.66 and 0.70 nothing changes')
 s.camX = 0.55 -- 0.65
-frame()
+frame(60)
 assert(lastState().cells[1].flipped == false, 'below 0.66 it flips back')
 paint(1)
 s.camX = 0.5
-frame()
+frame(60)
 
 -- A focused list owns the wheel: its hint goes to the NUI, which has no world items.
 nuiBefore = #s.messages
@@ -373,5 +379,45 @@ boot({ convar = 0 })
 assert(as('emotes', 'showInteraction', prompt('Sit', 'E', 1.0)))
 frame()
 assert(#s.created == 0 and #lastWorld() == 1, 'cortex_lib_world_dui 0 keeps the NUI layer')
+
+-- E. Fast-draw frames skip per-frame projection for stationary DUI lists while
+--    keeping every-frame sprites, 0 ms wheel wakeup, and moving-entity tracking.
+boot()
+s.entities[500] = { x = 1.0, y = 0.0, z = 0.0 }
+assert(as('emotes', 'setInteractions', {
+    { id = 'One', label = 'ONE', key = 'E', priority = 10, anchor = { type = 'entity', entity = 500, maxDistance = 3.5, alwaysPrompt = true } },
+    { id = 'Two', label = 'TWO', key = 'E', priority = 5, anchor = { type = 'entity', entity = 500, maxDistance = 3.5, alwaysPrompt = true } },
+}))
+frame()
+s.available = true
+frame()
+report(1, 0)
+frame()
+paint(1)
+frame(60) -- full pass draws and caches prepared list
+local projBefore, spritesBeforeE = s.projections, #s.sprites
+for _ = 1, 3 do
+    assert(frame(12) == 0, 'fast-draw frames stay on Wait(0)')
+end
+assert(#s.sprites == spritesBeforeE + 3, 'fast-draw frames still draw every frame')
+assert(s.projections == projBefore, 'stationary fast-draw frames skip World3dToScreen2d')
+
+-- Wheel input breaks out of fast-draw on the exact same frame (no 50 ms delay).
+s.wheelControl = 14 -- scroll down
+frame(12)
+s.wheelControl = nil
+assert(as('emotes', 'isInteractionVisible', 'Two') and not as('emotes', 'isInteractionVisible', 'One'),
+    'wheel selection wakes immediately out of fast-draw')
+paint(1)
+frame(60)
+
+-- Moving entity updates SetDrawOrigin on fast-draw frames too.
+s.entities[500].x = 1.2
+frame(60) -- detects movement between two full passes
+s.entities[500].x = 1.45
+projBefore = s.projections
+frame(12)
+assert(s.projections == projBefore, 'moving-entity fast-draw still skips World3dToScreen2d')
+assert(near(s.sprites[#s.sprites].origin.x, 1.45), 'moving-entity fast-draw updates SetDrawOrigin every frame')
 
 io.write('interaction world DUI: PASS\n')

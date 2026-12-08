@@ -32,8 +32,9 @@ Every file shipped must be listed in `fxmanifest.lua` `files`.
 - No gradients, no `backdrop-filter`, no glow, no outline focus rings, no native select/checkbox.
 - HUD overlays (notifications, progress, text UI, prompts, legends) are frameless with `--legible`
   text-shadow. Only surfaces that open and take input (menu, dialogs, radial, settings) use `--slip`.
-- State language: hover = paper wash + accent bar wipes in from left; selected/focused = flips to paper with
-  ink text (keyboard focus is the same flip or a 3u mint edge); on/yours = mint; pressed = down 2u, keycap
+- State language: hover = paper wash; selected/focused = flips to paper with ink text (keyboard focus is the
+  same flip or a deeper wash). No coloured edge bar on a row, button, card or tab, no accent bar beside a title or
+  along a rail, no line under an input at rest or on focus (the well's wash deepens); on/yours = mint; pressed = down 2u, keycap
   inverts; disabled = `--dim`; caution = sand; critical = soft red.
 - Motion: enter = 4-6u rise + fade, 220-280 ms `--ease`; leave 160 ms. Only transform/opacity. Loops only for
   real urgency. `html.cortex-reduced-motion` and the OS preference both remove non-essential motion.
@@ -52,7 +53,7 @@ Every file shipped must be listed in `fxmanifest.lua` `files`.
 | `Meter({value,tone,size})` | Frameless bar (progress, menu row progress, mash) |
 | `Ring({value,tone,stroke,arc})` | Thick SVG ring/gauge (progress circle, skill checks, markers) |
 | `Toggle`, `CheckMark`, `Segmented`, `Dropdown` | The only choice controls |
-| `SlipHeader({eyebrow,title,meta})` | Title block with the mint accent bar for every opened slip |
+| `SlipHeader({eyebrow,title,meta})` | Title block for every opened slip: eyebrow, display title, optional meta. No accent bar |
 | `parseKeyText(text)` | `"[E] Inspect"` → text + keycap parts (text UI, notifications, help labels) |
 | `usePrefs()` | Player preferences pushed by Lua as `cortex:prefs` |
 
@@ -66,9 +67,12 @@ cancel). Shared appearance (accent, surface opacity, motion, overlap avoidance) 
 | --- | --- | --- |
 | `scale` | 0.8–1.3 | `--cx-scale` → `--u` (all surfaces) |
 | `textSize` | `standard`, `large` | `--cx-text` (body copy) |
-| `notifyDuration` | 0.5–3 multiplier | notify lifetime |
-| `notifyLimit` | 1–12 | visible notification cap |
+| `notifyDuration` | 0.75, 1 or 1.5 (kit accepts 0.5–3) | notify lifetime |
+| `notifyLimit` | 3, 5 or 8 (kit accepts 1–12) | visible notification cap |
 | `showPercent` | bool | progress readouts |
+| `progressPosition` | `auto`, `bottom`, `middle`, `top` | progress container position class (`auto` keeps the caller's) |
+| `progressStyle` | `auto`, `bar`, `circle` | progress bar or ring (`auto` keeps the caller's) |
+| `progressSize` | `small`, `standard`, `large` | `--progress-scale` 0.85 / 1 / 1.2 |
 | `promptMarkers` | bool | Lua renderer: distant marker tier |
 | `promptScale` | `small`, `standard`, `large` | `--cx-prompt-scale` (world + screen prompts, help legend at 0.8x) |
 | `controlHints` | bool | `html[data-cx-hints]` legends |
@@ -80,11 +84,23 @@ Each brief: situation · primary verb · input · scene budget · show/hide · a
 defaults · states.
 
 ### Notifications (light polish)
-On foot or driving; *read at a glance*; passive; top-right by default (player position setting), never over
-minimap. Show on `notify`, hide on timeout (× duration pref), `hideNotify`, `clearNotifications`, cap = limit
-pref. Signature: severity rule (4u, left) + display-caps title; lifetime cue is a 4u meter aligned to the text,
-not a hairline. Rejected: card per toast, icon circles in brand colours, hairline timers. States: info,
-success, warning, error, persistent (dismiss keycap), plain, updated (same id), stacked overflow.
+On foot or driving; *read at a glance*; passive; middle right by default (player position setting: the stack
+starts at 40% of the screen height and grows down, and starts higher when it would run off the bottom), never over minimap. Show on `notify`, hide on timeout (× duration pref), `hideNotify`, `clearNotifications`, cap = limit
+pref. Signature: a 28u ink coin (the sender's mark in the sender's colour, or the severity glyph in its state
+colour) + display-caps title; lifetime cue is a 4u meter aligned to the text, not a hairline. With a sender the
+title line is the sender's label and the notice title drops to a bold lead line. Rejected: card per toast, a
+coloured edge rule, coins filled with brand colour, hairline timers. States: info, success, warning, error,
+persistent (dismiss keycap), plain, updated (same id), stacked overflow, sender (registered, inline, dark
+colour lifted, image mask), sender + warning/error.
+
+### Recent notices and the look
+Any time; *see what I missed*; the Look key (tap 3.5 s, tap again to dismiss, hold) or an open radial; same
+column as the live notices, on the side away from the screen edge. Show while `peek` is active, hide 180 ms after it ends. Up to five logged notices not
+already on screen (down to two when the column is crowded), newest first: 24u coin, 18u title with the age beside it (now, 4m, 2h), body clamped to two
+lines. Seen rows mute to `--muted`; nothing is boxed (the Lore Friendly skin alone draws cards; the VI skin is
+frameless with round filled coins and sentence-case titles). Rejected: a slip behind the list, a full-screen log, a
+heading over the list. States: empty (nothing renders), 1, 5, seen, unseen, with live notices, bottom anchors
+(list reads upward), beside the radial, leaving, streamer mode (sender rows lose their body).
 
 ### Progress (rebuild)
 During a timed action; *know how long*; passive + optional cancel key; bottom-centre above the chat/radar
@@ -104,7 +120,7 @@ brackets as text. States: short, long wrapping, multiple keys, icon, backdrop, l
 ### Menus (rebuild)
 Keyboard/pad list opened on demand; *pick an option fast*; arrows/Enter/Space/Backspace, wheel+click for
 `gameControls`; top-left default. A 380u `--slip` column: `SlipHeader` (subtitle as eyebrow, `3 / 40` meta),
-rows 44u in display caps; selected row flips to paper with a 4u accent bar; value rows show `‹ VALUE ›`;
+rows 44u in display caps; selected row flips to paper; value rows show `‹ VALUE ›`;
 check rows show `CheckMark`; progress rows show a 4u `Meter`; icons in a fixed 24u column. List scrolls with
 fading edges and a 4u scroll rail; description area under the list; `ControlsLegend` footer. Rejected: mint
 row fill with outline, a paper header plate, lowercase body-font rows. States: resting, hover, selected,
@@ -123,15 +139,15 @@ Two player-selectable styles share one API (`radialStyle` pref). **Wheel**: icon
 carries the title when idle and the aimed label + description when aimed; 1-3 items become wide petals, two sit
 left and right. **Fan**: replaces small list menus. A 26u ink hub disc at screen centre with a needle to the
 aimed row; rows are `--slip` bars on an arc to the right (icon, display-caps label, badge, chevron), the aimed
-row flips to paper with a 4u accent bar and opens a description line; title in display caps above the first
+row flips to paper and opens a description line; title in display caps above the first
 row, page dots and `ControlsLegend` under the last. Badges are small chips beside the label. Confirm items arm
 on first select: the slip turns `--error`, the confirm copy replaces the description, and a second select
 within 3 s fires. States add: title, badge, armed confirm, fan 1/2/8/paged/long label.
 
 ### Dialogs (rebuild)
 Alert and input form; *answer one question*; keyboard first. A 520u slip placed centre-low, not a giant modal:
-`SlipHeader`, body copy in Arial, fields with eyebrow labels, inputs as ink wells with a 3u bottom rule that
-turns accent on focus, `CheckMark` rows, `Dropdown`, number stepper, required marker and inline error in soft
+`SlipHeader`, body copy in Arial, fields with eyebrow labels, inputs as plain ink wells (a wash fill, no bottom rule)
+whose wash deepens on focus and turns soft red when invalid, `CheckMark` rows, `Dropdown`, number stepper, required marker and inline error in soft
 red. Actions right-aligned as keycap buttons: primary flips to paper (`ENTER Confirm`), secondary ghost
 (`ESC Cancel`). The screen gets a light ink scrim (≤ 40%) only while a dialog owns focus. Rejected: paper
 header plate, mint-filled primary with outline, browser-looking inputs. States: confirm, confirm-only, long
@@ -166,13 +182,47 @@ use `Segmented`, longer lists `Dropdown`.
 ### Settings (library rail)
 Twenty-odd script tabs outgrew the horizontal tab strip and the per-tab section nav. The page is now a library:
 a 292u rail on the left holds search and the scripts grouped Everyday, Equipment, Activities, Staff, custom
-groups, Other, each row with its setting count. The selected script flips to paper; hover and focus are a wash
-plus the accent bar, the same language as setting rows. The right side leads with the script title (36u
+groups, Other, each row with its setting count. The selected script flips to paper; hover and focus are a
+wash, the same language as setting rows. The right side leads with the script title (36u
 display) and its count, then one row of section chips (All plus each section, active chip on paper) with the
 Advanced switch at its far end; the chip row is hidden when a script has one section and no advanced fields,
 and while searching (the title reads Search results). Unsaved changes mark both the script row and its section
 chip. The rail scrolls on its own and keeps the active script in view; arrow keys, Home and End walk it in
 library order. At 1100px the rail narrows to 230u; under 700px it stacks above the content at 240u tall.
+
+### Settings (pause groups, 2026-11-21)
+Replaces the library rail above. Settings now continue cortex-pause's settings screen, since its Scripts entry
+opens this page. The surface has no slip: the scene sits under the 66% scrim and native blur.
+- **Header.** Top left is the server title as an outlined 64u display mark. To its right is an 84u
+  type-to-search over a 3u paper rule that draws in on open. Typing anywhere searches. The caret is a 5u accent
+  bar that mirrors the native input; the native one is hidden.
+- **Rail.** One 48u icon row per group that actually holds a registered script: Everyday, Equipment,
+  Activities, Staff, custom groups, then Other. Focus turns a row paper; the group in view keeps a 22% paper
+  hold. Below the groups, that group's scripts sit as a quiet jump list, with the script in view lit.
+- **List.** Frameless and up to 1040u wide. The whole group reads as one list with a muted 24u heading per
+  script; the script in view follows scrolling and focus. Rows are 64u with 30u names. Section subheads appear
+  only when a script has more than one section.
+- **Focus.** The focused row flips to paper, and its description shows under it only while focused.
+- **Values.**
+  - Choices are `‹ value ›` steppers that wrap. Five or more choices open as a list on Enter.
+  - Toggles read On / Off.
+  - Sliders are level pips (up to 10) over a transparent native range.
+  - Colours are round swatches with a ring on the chosen one.
+  - Actions read `Label ›`.
+- **Changes.**
+  - Unsaved changes put accent dots on the row, script link and group, plus "N unsaved" by the script heading
+    and in the footer.
+  - "Reset to defaults" sits on the heading of each script that is off its defaults. The per-row reset stays,
+    mouse only.
+  - Advanced fields fold behind a per-script "N advanced settings" row. Which scripts have it open is
+    remembered with the last script.
+- **Footer.** It keeps the explicit lifecycle (Manuel chose this): `Esc` Discard & resume, Apply, and Save &
+  resume on paper. Beside them is a legend: Tab Next script and ← → Change (Esc Clear search while searching).
+- **Input.** Tab / Shift+Tab and pad LB / RB (controls 205/206 → `prev`/`next`) step through scripts across
+  groups. On the rail, Up/Down change group and Right enters the list.
+
+Rejected: Q/E for scripts, because letters type into search. Dropping Save/Apply for instant apply (Manuel
+said no on 2026-11-21).
 
 ### Skill checks (restyle + trace fix)
 Match cortex-minigames: compact slip lower-centre (480u, 150u above bottom), keycaps that follow input, mint =

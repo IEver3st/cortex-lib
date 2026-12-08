@@ -36,7 +36,7 @@ const MENU_WHEEL_STEP = 50;
 
 function normalizeOption(option) {
     if (!isRecord(option)) option = {};
-    const values = Array.isArray(option.values) ? option.values.slice(0, 64).map(value => {
+    const values = Array.isArray(option.values) ? option.values.slice(0, 256).map(value => {
         if (isRecord(value)) {
             return {
                 label: boundedText(value.label, '', 160),
@@ -205,7 +205,9 @@ function resolveMenuIcon(value) {
     if (key) return { type: 'path', d: MENU_ICON_PATHS[key] };
     if (/\p{Extended_Pictographic}/u.test(raw)) return { type: 'silhouette', text: Array.from(raw)[0] };
     const glyph = Array.from(raw);
-    return { type: 'text', text: glyph.length <= 2 ? raw : glyph[0].toUpperCase() };
+    if (glyph.length <= 2) return { type: 'text', text: raw };
+    const monogram = Array.from(name || raw)[0];
+    return { type: 'text', text: (monogram || glyph[0]).toUpperCase() };
 }
 
 function MenuIcon({ icon }) {

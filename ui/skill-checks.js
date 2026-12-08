@@ -55,7 +55,117 @@
         return value;
     }
 
-    const keyText = key => key === 'SPACE' ? 'SPACE' : String(key || '');
+    const keyText = key => key === 'SPACE' ? 'SPACE' : String(key || '').toUpperCase();
+    const normalizeKeyName = value => {
+        if (value === ' ') return 'SPACE';
+        const text = String(value ?? '').trim().toUpperCase();
+        return text === 'SPACEBAR' ? 'SPACE' : text;
+    };
+    function resolveKey(event) {
+        if (event.key === ' ') return 'SPACE';
+        const upper = String(event.key || '').toUpperCase();
+        if (/^[A-Z0-9]$/.test(upper) || upper === 'ESCAPE' || upper === 'SPACE') return upper;
+        if (typeof event.code === 'string') {
+            if (/^Key[A-Z]$/.test(event.code)) return event.code.slice(3);
+            if (/^Digit[0-9]$/.test(event.code)) return event.code.slice(5);
+        }
+        return upper;
+    }
+    function normalizeStages(config) {
+        if (!config || config.type !== 'radial' || !Array.isArray(config.stages) || config.stages.length === 0) {
+            return null;
+        }
+        const list = [];
+        const cap = Math.min(config.stages.length, 16);
+        for (let i = 0; i < cap; i++) {
+            const raw = config.stages[i];
+            if (!raw || typeof raw !== 'object') continue;
+            const speed = Number.isFinite(raw.speed) ? raw.speed : config.speed;
+            const targetStart = Number.isFinite(raw.targetStart) ? raw.targetStart : config.targetStart;
+            const targetSize = Number.isFinite(raw.targetSize) ? raw.targetSize : config.targetSize;
+            const key = normalizeKeyName(typeof raw.key === 'string' && raw.key.length ? raw.key : config.key);
+            list.push({ speed, targetStart, targetSize, key: key || 'E' });
+        }
+        return list.length > 0 ? list : null;
+    }
+    function createCheckState(config, now) {
+        const stages = normalizeStages(config);
+        if (!stages) {
+            const normalizedConfig = config && typeof config.key === 'string'
+                ? { ...config, key: normalizeKeyName(config.key) || 'E' }
+                : config;
+            return engine.create(normalizedConfig, now);
+        }
+        return {
+            config,
+            stages,
+            keyPool: new Set(stages.map(stage => stage.key)),
+            stageIndex: 0,
+            started: now,
+            stageStarted: now,
+            progress: 0,
+            index: 0,
+            held: false,
+            holdStart: null,
+            hitPulse: 0,
+            scores: [],
+            result: null,
+            score: null
+        };
+    }
+    function currentStageOf(state) {
+        if (!state.stages) return state.config;
+        return state.stages[Math.min(state.stageIndex, state.stages.length - 1)];
+    }
+    function endMultiStage(state, success, reason = success ? 'success' : 'missed', score = null) {
+        if (state.result) return;
+        state.result = { success, reason };
+        state.score = success && Number.isFinite(score) ? Math.round(engine.clamp(score) * 100) : null;
+    }
+    function tickCheckState(state, now) {
+        if (!state.stages) return engine.tick(state, now);
+        if (state.result) return state;
+        if (now - state.started >= state.config.duration) {
+            endMultiStage(state, false, 'timeout');
+            return state;
+        }
+        const stage = currentStageOf(state);
+        state.progress = ((Math.max(0, now - state.stageStarted)) / 1000 * stage.speed) % 1;
+        return state;
+    }
+    function inputCheckState(state, rawKey, down, now, repeat = false) {
+        const value = normalizeKeyName(rawKey);
+        if (!state.stages) return engine.input(state, value, down, now, repeat);
+        tickCheckState(state, now);
+        if (state.result || repeat) return state;
+        if (value === 'ESCAPE' && down) {
+            endMultiStage(state, false, 'cancelled');
+            return state;
+        }
+        if (!down) return state;
+        const stage = currentStageOf(state);
+        if (value !== stage.key) {
+            if (state.keyPool.size > 1 && state.keyPool.has(value)) {
+                endMultiStage(state, false, 'missed');
+            }
+            return state;
+        }
+        if (!engine.inTarget(state.progress, stage)) {
+            endMultiStage(state, false, 'missed');
+            return state;
+        }
+        state.scores.push(engine.accuracy(state.progress, stage));
+        if (state.stageIndex + 1 < state.stages.length) {
+            state.stageIndex += 1;
+            state.stageStarted = now;
+            state.progress = 0;
+            state.hitPulse += 1;
+            return state;
+        }
+        const avg = state.scores.reduce((sum, item) => sum + item, 0) / state.scores.length;
+        endMultiStage(state, true, 'success', avg);
+        return state;
+    }
     const OUTCOME_WORDS = { success: 'Clear', missed: 'Missed', timeout: 'Out of time', cancelled: 'Cancelled' };
     const outcomeWord = outcome => outcome.success ? OUTCOME_WORDS.success : OUTCOME_WORDS[outcome.reason] || 'Interrupted';
     const outcomeTone = outcome => outcome.success ? 'success' : ['missed', 'timeout'].includes(outcome.reason) ? 'failed' : 'quiet';
@@ -112,20 +222,43 @@
     }
 
     // ------------------------------------------------------------------ radial
-    function Dial({ config, state, down, missed }) {
+    function StagePips({ count, current, completed, missed }) {
+        if (count <= 1) return null;
+        return h('div', {
+            className: 'skill-stages',
+            role: 'progressbar',
+            'aria-label': 'Skill check stage',
+            'aria-valuemin': 1,
+            'aria-valuemax': count,
+            'aria-valuenow': completed ? count : Math.min(current + 1, count)
+        }, Array.from({ length: count }, (_, i) => {
+            const cls = completed || i < current ? 'is-done'
+                : i === current ? (missed ? 'is-current is-miss' : 'is-current')
+                    : 'is-later';
+            return h('span', { key: i, className: `skill-stage-pip ${cls}` });
+        }));
+    }
+
+    function Dial({ stage, stages, state, down, missed, completed }) {
         const { Keycap } = kit();
         const point = (v, r) => [80 + r * Math.sin(v * Math.PI * 2), 80 - r * Math.cos(v * Math.PI * 2)];
         const arc = (from, to, r) => {
             const [x1, y1] = point(from, r), [x2, y2] = point(to, r);
             return `M ${x1} ${y1} A ${r} ${r} 0 ${to - from > 0.5 ? 1 : 0} 1 ${x2} ${y2}`;
         };
-        return h('div', { className: 'skill-dial' },
+        const dial = h('div', { className: 'skill-dial' },
             h('svg', { viewBox: '0 0 160 160', 'aria-hidden': 'true', focusable: 'false' },
                 h('circle', { cx: 80, cy: 80, r: 60, className: 'skill-ring' }),
-                h('path', { d: arc(config.targetStart, config.targetStart + config.targetSize, 60), className: 'skill-target-arc' }),
+                h('path', { d: arc(stage.targetStart, stage.targetStart + stage.targetSize, 60), className: 'skill-target-arc' }),
+                state.hitPulse > 0 ? h('g', { transform: 'translate(80 80)' },
+                    h('circle', { key: state.hitPulse, cx: 0, cy: 0, r: 60, className: 'skill-hit-ring' })) : null,
                 h('g', { transform: `rotate(${state.progress * 360} 80 80)`, className: missed ? 'is-miss' : '' },
                     h('rect', { x: 75, y: 6, width: 10, height: 32, rx: 3, className: 'skill-marker' }))),
-            h('span', { className: 'skill-dial-key' }, h(Keycap, { value: keyText(config.key), size: 'lg', pressed: down })));
+            h('span', { className: 'skill-dial-key' }, h(Keycap, { value: keyText(stage.key), size: 'lg', pressed: down })));
+        if (!stages || stages.length <= 1) return dial;
+        return h('div', { className: 'skill-dial-wrap' },
+            dial,
+            h(StagePips, { count: stages.length, current: state.stageIndex || 0, completed, missed }));
     }
 
     // -------------------------------------------------------------------- hold
@@ -153,14 +286,15 @@
     function ActiveCheck({ value }) {
         const { KeyHint } = kit();
         const config = value.config;
-        const stateRef = useRef(engine.create(config, performance.now()));
+        const stateRef = useRef(createCheckState(config, performance.now()));
         const [state, setState] = useState({ ...stateRef.current });
         const [down, setDown] = useState(null);
         const surface = useRef(null);
         const finished = useRef(false);
+        const ended = Boolean(value.outcome);
         useEffect(() => {
-            if (!value.ready) return undefined;
-            const current = engine.create(config, performance.now());
+            if (!value.ready || ended) return undefined;
+            const current = createCheckState(config, performance.now());
             stateRef.current = current;
             let frame, alive = true;
             function update() {
@@ -172,15 +306,15 @@
                 }
             }
             function animate(now) {
-                engine.tick(current, now); update();
+                tickCheckState(current, now); update();
                 if (!current.result) frame = requestAnimationFrame(animate);
             }
             function keyboard(event, isDown) {
-                const key = event.key === ' ' ? 'SPACE' : event.key.toUpperCase();
+                const key = resolveKey(event);
                 if (['SHIFT', 'CONTROL', 'ALT', 'META', 'TAB'].includes(key)) return;
                 event.preventDefault(); event.stopImmediatePropagation();
                 if (!current.result && !event.repeat) setDown(isDown ? key : null);
-                engine.input(current, key, isDown, performance.now(), event.repeat); update();
+                inputCheckState(current, key, isDown, performance.now(), event.repeat); update();
             }
             const keydown = event => keyboard(event, true), keyup = event => keyboard(event, false);
             const blur = () => { if (!current.result) { current.result = { success: false, reason: 'interrupted' }; update(); } };
@@ -196,18 +330,26 @@
                 window.removeEventListener('keydown', keydown, true); window.removeEventListener('keyup', keyup, true);
                 window.removeEventListener('blur', blur); document.removeEventListener('visibilitychange', hidden);
             };
-        }, [value.ready, value.session]);
+        }, [value.ready, value.session, ended]);
+        const stages = state.stages;
+        const activeStage = currentStageOf(state);
+        const completed = value.outcome ? value.outcome.success === true : state.result ? state.result.success === true : false;
         const missed = value.outcome ? !value.outcome.success : state.result ? !state.result.success : false;
-        const key = keyText(config.key);
+        const activeKey = normalizeKeyName(activeStage.key);
+        const key = keyText(activeKey);
         const hint = config.type === 'hold' ? h(KeyHint, { keys: key, label: 'Hold, release in the zone', size: 'sm' })
             : config.type === 'sequence' ? h(KeyHint, { keys: keyText(config.keys[Math.min(state.index, config.keys.length - 1)]), label: 'Type in order', size: 'sm' })
                 : h(KeyHint, { keys: key, label: 'Stop in the zone', size: 'sm' });
         const mechanic = config.type === 'sequence' ? h(SequenceKeys, { config, state, down, missed })
             : config.type === 'hold' ? h(HoldBar, { config, state, missed })
-                : h(Dial, { config, state, down: down === config.key, missed });
+                : h(Dial, { stage: activeStage, stages, state, down: down === activeKey, missed, completed });
+        const meta = config.type === 'sequence'
+            ? `${Math.min(state.index, config.keys.length)}/${config.keys.length}`
+            : stages && stages.length > 1
+                ? `${Math.min((state.stageIndex || 0) + 1, stages.length)} / ${stages.length}`
+                : null;
         return h(Slip, {
-            value, hint, score: state.score, surfaceRef: surface, dialog: true,
-            meta: config.type === 'sequence' ? `${Math.min(state.index, config.keys.length)}/${config.keys.length}` : null
+            value, hint, score: state.score, surfaceRef: surface, dialog: true, meta
         }, mechanic);
     }
 
@@ -281,5 +423,12 @@
         return value && value.config.type === 'mash' && value.owner === item.owner && value.config.interactionId === item.id
             ? h(MashDial, { value, item }) : fallback;
     }
-    window.CortexSkillChecks = { Surface, WorldKey };
+    window.CortexSkillChecks = {
+        Surface,
+        WorldKey,
+        normalizeStages,
+        createCheckState,
+        tickCheckState,
+        inputCheckState
+    };
 })();

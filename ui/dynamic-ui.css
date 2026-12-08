@@ -143,6 +143,7 @@
 .cortex-settings-active:not([data-cortex-resource="cortex-lib"]) body { visibility: hidden; }
 .cortex-modal-active[data-cortex-resource="cortex-lib"] .cortex-interactions,
 .cortex-modal-active[data-cortex-resource="cortex-lib"] #textui { visibility: hidden; pointer-events: none; }
+.cortex-shared-style[data-cortex-resource="cortex-mdt"] body { font-family: var(--cx-body); }
 .cortex-shared-style[data-cortex-resource="cortex_mdtsv"] body { font-family: var(--cx-body); }
 .cortex-shared-style[data-cortex-resource="cortex_mdtsv"] .topo-vignette { display: none; }
 .cortex-shared-style[data-cortex-resource="cortex-rewind"] .rewind-instrument {

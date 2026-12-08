@@ -186,6 +186,18 @@
     transition: stroke 120ms var(--ease);
 }
 
+.cortex-radial-icon-image {
+    flex: 0 0 auto;
+    width: calc(var(--icon-w, 34) * var(--ru));
+    height: calc(var(--icon-h, 34) * var(--ru));
+    max-width: calc(44 * var(--ru));
+    max-height: calc(44 * var(--ru));
+    object-fit: contain;
+    pointer-events: none;
+}
+
+.cortex-radial-label.is-disabled .cortex-radial-icon-image { opacity: 0.45; }
+
 .cortex-radial-glyph {
     flex: 0 0 auto;
     padding: 0 0.12em;
@@ -464,6 +476,15 @@
     height: calc(22 * var(--ru));
     stroke-width: 2.6;
 }
+
+.cortex-radial-row .cortex-radial-icon-image {
+    width: calc(var(--icon-w, 22) * var(--ru));
+    height: calc(var(--icon-h, 22) * var(--ru));
+    max-width: calc(28 * var(--ru));
+    max-height: calc(28 * var(--ru));
+}
+
+.cortex-radial-row.is-disabled .cortex-radial-icon-image { opacity: 0.45; }
 
 .cortex-radial-row .cortex-radial-glyph { font-size: calc(22 * var(--ru)); padding: 0 0.1em; }
 .cortex-radial-row .cortex-radial-glyph.is-silhouette { font-size: calc(18 * var(--ru)); }

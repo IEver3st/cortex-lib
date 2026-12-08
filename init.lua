@@ -135,10 +135,22 @@ local clientOwnedModules = {
     menu = function(self)
         return {
             registerMenu = self.registerMenu,
+            unregisterMenu = self.unregisterMenu,
+            clearMenus = self.clearMenus,
             showMenu = self.showMenu,
             hideMenu = self.hideMenu,
             getOpenMenu = self.getOpenMenu,
             setMenuOptions = self.setMenuOptions,
+        }
+    end,
+    actionContext = function(self)
+        return {
+            registerActionContext = self.registerActionContext,
+            unregisterActionContext = self.unregisterActionContext,
+            clearActionContexts = self.clearActionContexts,
+            showActionContext = self.showActionContext,
+            hideActionContext = self.hideActionContext,
+            getOpenActionContext = self.getOpenActionContext,
         }
     end,
     radial = function(self)
@@ -147,6 +159,8 @@ local clientOwnedModules = {
             removeRadialItem = self.removeRadialItem,
             clearRadialItems = self.clearRadialItems,
             registerRadial = self.registerRadial,
+            unregisterRadial = self.unregisterRadial,
+            clearRadials = self.clearRadials,
             showRadial = self.showRadial,
             hideRadial = self.hideRadial,
             disableRadial = self.disableRadial,
@@ -357,6 +371,7 @@ if context == 'client' then
     function lib.skillCheck(data) return callCortexExport('skillCheck', data) end
     function lib.cancelSkillCheck() return callCortexExport('cancelSkillCheck') end
     function lib.isSkillCheckActive() return callCortexExport('isSkillCheckActive') end
+    function lib.skillCheckActive() return callCortexExport('skillCheckActive') end
     function lib.skillCheckPress(id, down) return callCortexExport('skillCheckPress', id, down) end
 
     function lib.hideNotify(id)
@@ -383,6 +398,10 @@ if context == 'client' then
         return callCortexExport('alertDialog', data)
     end
 
+    function lib.closeAlertDialog(reason)
+        return callCortexExport('closeAlertDialog', reason)
+    end
+
     function lib.contextMenu(data)
         return callCortexExport('contextMenu', data)
     end
@@ -391,12 +410,40 @@ if context == 'client' then
         return callCortexExport('hideContextMenu')
     end
 
+    function lib.registerActionContext(data)
+        return callCortexExport('registerActionContext', data)
+    end
+
+    function lib.unregisterActionContext(id)
+        return callCortexExport('unregisterActionContext', id)
+    end
+
+    function lib.clearActionContexts()
+        return callCortexExport('clearActionContexts')
+    end
+
+    function lib.showActionContext(id)
+        return callCortexExport('showActionContext', id)
+    end
+
+    function lib.hideActionContext(onExit)
+        return callCortexExport('hideActionContext', onExit)
+    end
+
+    function lib.getOpenActionContext()
+        return callCortexExport('getOpenActionContext')
+    end
+
     function lib.showTextUI(text, options)
         return callCortexExport('showTextUI', text, options)
     end
 
     function lib.hideTextUI()
         return callCortexExport('hideTextUI')
+    end
+
+    function lib.isTextUIOpen()
+        return callCortexExport('isTextUIOpen')
     end
 
     function lib.registerSender(id, data) return callCortexExport('registerSender', id, data) end
@@ -440,8 +487,16 @@ if context == 'client' then
         return callCortexExport('registerMenu', data, cb)
     end
 
-    function lib.showMenu(id)
-        return callCortexExport('showMenu', id)
+    function lib.unregisterMenu(id)
+        return callCortexExport('unregisterMenu', id)
+    end
+
+    function lib.clearMenus()
+        return callCortexExport('clearMenus')
+    end
+
+    function lib.showMenu(...) -- (id[, startIndex]); forwards exact argument count
+        return callCortexExport('showMenu', ...)
     end
 
     function lib.hideMenu(runOnClose)
@@ -456,20 +511,28 @@ if context == 'client' then
         return callCortexExport('setMenuOptions', id, options, index)
     end
 
-    function lib.addRadialItem(items)
-        return callCortexExport('addRadialItem', items)
+    function lib.addRadialItem(...) -- (items[, parentMenuId]); forwards exact argument count
+        return callCortexExport('addRadialItem', ...)
     end
 
-    function lib.removeRadialItem(id)
-        return callCortexExport('removeRadialItem', id)
+    function lib.removeRadialItem(...) -- (id[, parentMenuId]); forwards exact argument count
+        return callCortexExport('removeRadialItem', ...)
     end
 
-    function lib.clearRadialItems()
-        return callCortexExport('clearRadialItems')
+    function lib.clearRadialItems(...) -- ([parentMenuId]); forwards exact argument count
+        return callCortexExport('clearRadialItems', ...)
     end
 
     function lib.registerRadial(data)
         return callCortexExport('registerRadial', data)
+    end
+
+    function lib.unregisterRadial(id)
+        return callCortexExport('unregisterRadial', id)
+    end
+
+    function lib.clearRadials()
+        return callCortexExport('clearRadials')
     end
 
     function lib.showRadial(id)

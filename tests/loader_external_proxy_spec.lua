@@ -107,8 +107,15 @@ local facadeCases = {
     { 'alertDialog', table.pack(sentinelA) },
     { 'contextMenu', table.pack(sentinelA) },
     { 'hideContextMenu', table.pack() },
+    { 'registerActionContext', table.pack(sentinelA) },
+    { 'unregisterActionContext', table.pack('ctx-id') },
+    { 'clearActionContexts', table.pack() },
+    { 'showActionContext', table.pack('ctx-id') },
+    { 'hideActionContext', table.pack(true) },
+    { 'getOpenActionContext', table.pack() },
     { 'showTextUI', table.pack('text', sentinelA) },
     { 'hideTextUI', table.pack() },
+    { 'isTextUIOpen', table.pack() },
     { 'notifySuccess', table.pack('message', 'title', sentinelA) },
     { 'notifyError', table.pack('message', 'title', sentinelA) },
     { 'notifyWarning', table.pack('message', 'title', sentinelA) },
@@ -117,14 +124,22 @@ local facadeCases = {
     { 'requestModel', table.pack(123, 5678) },
     { 'Notify', table.pack('success', 'message', 1000) },
     { 'registerMenu', table.pack(sentinelA, callbackSentinel) },
+    { 'unregisterMenu', table.pack('menu-id') },
+    { 'clearMenus', table.pack() },
     { 'showMenu', table.pack('menu-id') },
+    { 'showMenu', table.pack('menu-id', 3) },
     { 'hideMenu', table.pack(true) },
     { 'getOpenMenu', table.pack() },
     { 'setMenuOptions', table.pack('menu-id', sentinelA, 2) },
     { 'addRadialItem', table.pack(sentinelA) },
+    { 'addRadialItem', table.pack(sentinelA, 'parent-menu') },
     { 'removeRadialItem', table.pack('radial-id') },
+    { 'removeRadialItem', table.pack('radial-id', 'parent-menu') },
     { 'clearRadialItems', table.pack() },
+    { 'clearRadialItems', table.pack('parent-menu') },
     { 'registerRadial', table.pack(sentinelA) },
+    { 'unregisterRadial', table.pack('radial-id') },
+    { 'clearRadials', table.pack() },
     { 'showRadial', table.pack('radial-id') },
     { 'hideRadial', table.pack(true) },
     { 'disableRadial', table.pack(true) },
@@ -213,9 +228,13 @@ assertEqual(loadCounts['imports/notify/client.lua'], nil, 'notify code must not 
 local menu = loaded('menu')
 assertEqual(menu, loaded('menu'), 'menu module should be cached')
 assertEqual(menu.showMenu('main'), 'export:showMenu', 'menu module method should proxy')
+assertEqual(menu.unregisterMenu('main'), 'export:unregisterMenu', 'menu unregisterMenu should proxy')
+assertEqual(menu.clearMenus(), 'export:clearMenus', 'menu clearMenus should proxy')
 
 local radial = loaded('radial')
 assertEqual(radial.showRadial('vehicle'), 'export:showRadial', 'radial module method should proxy')
+assertEqual(radial.unregisterRadial('vehicle'), 'export:unregisterRadial', 'radial unregisterRadial should proxy')
+assertEqual(radial.clearRadials(), 'export:clearRadials', 'radial clearRadials should proxy')
 
 local help = loaded('help')
 assertEqual(help.showHelp({ key = 'E' }), 'export:showHelp', 'help module method should proxy')

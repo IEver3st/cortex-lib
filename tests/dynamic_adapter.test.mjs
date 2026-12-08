@@ -43,7 +43,7 @@ function harness(resource = 'opticom', selectorOverride) {
     const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
     return { chat, root, requests, layout: window.CortexLayout, fail: value => { fail = value; },
         message: data => callbacks.get('message')({ data }),
-        tick: async () => { await settle(); for (const [id, timer] of [...timers]) if (timer.delay === 200) { timers.delete(id); timer.fn(); } await settle(); },
+        tick: async () => { await settle(); for (const [id, timer] of [...timers]) if (timer.delay === 200 || timer.delay === 5000) { timers.delete(id); timer.fn(); } await settle(); },
     };
 }
 const snapshot = {

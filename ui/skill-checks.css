@@ -32,7 +32,7 @@
     letter-spacing: 0.01em;
     overflow-wrap: anywhere;
 }
-.skill-meta { flex: 0 0 auto; font-size: calc(20 * var(--u)); line-height: 1; color: var(--muted); }
+.skill-meta { flex: 0 0 auto; font-size: calc(20 * var(--u)); line-height: 1; color: var(--muted); white-space: nowrap; padding-right: calc(2 * var(--u)); }
 
 /* Time left: paper, then sand, then soft red. Driven per frame from JS (transform only). */
 .skill-clock { height: calc(4 * var(--u)); border-radius: calc(2 * var(--u)); background: var(--rule); overflow: hidden; }
@@ -73,13 +73,20 @@
 .skill-hints .skill-mousecap .cx-key-mouse { width: calc(10 * var(--u)); height: calc(14 * var(--u)); }
 
 /* ---------------------------------------------------------------- radial --- */
+.skill-dial-wrap { display: grid; justify-items: center; gap: calc(10 * var(--u)); width: 100%; }
 .skill-dial { position: relative; width: calc(190 * var(--u)); aspect-ratio: 1; }
 .skill-dial svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .skill-ring { fill: none; stroke: var(--rule-strong); stroke-width: 10; }
 .skill-target-arc { fill: none; stroke: var(--paper); stroke-width: 18; }
+.skill-hit-ring { fill: none; stroke: var(--paper); stroke-width: 12; transform-origin: 0 0; animation: skill-hit-flash 220ms var(--ease) forwards; }
 .skill-marker { fill: var(--accent); stroke: var(--ink); stroke-width: 2.5; }
 .is-miss > .skill-marker { fill: var(--error); }
 .skill-dial-key { position: absolute; inset: 0; display: grid; place-items: center; }
+.skill-stages { display: flex; align-items: center; justify-content: center; gap: calc(6 * var(--u)); width: 100%; max-width: calc(360 * var(--u)); }
+.skill-stage-pip { flex: 1 1 0; max-width: calc(22 * var(--u)); height: calc(5 * var(--u)); border-radius: calc(2 * var(--u)); background: var(--rule-strong); transition: background 140ms var(--ease); }
+.skill-stage-pip.is-done { background: var(--paper); }
+.skill-stage-pip.is-current { background: var(--accent); }
+.skill-stage-pip.is-current.is-miss { background: var(--error); }
 
 /* ------------------------------------------------------------------ hold --- */
 .skill-hold-row { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: calc(18 * var(--u)); width: 100%; padding: calc(10 * var(--u)) calc(4 * var(--u)); }
@@ -153,7 +160,14 @@
 
 @keyframes skill-rise { from { opacity: 0; transform: translateY(calc(6 * var(--u))); } to { opacity: 1; transform: none; } }
 @keyframes skill-fade { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .skill-slip, .skill-outcome { animation: none; } }
+@keyframes skill-hit-flash { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(1.1); } }
+@media (prefers-reduced-motion: reduce) {
+    .skill-slip, .skill-outcome { animation: none; }
+    .skill-hit-ring { animation: none; opacity: 0; }
+    .skill-stage-pip { transition: none; }
+}
 html[data-cx-motion='reduced'] .skill-slip, html[data-cx-motion='reduced'] .skill-outcome,
 html.cortex-reduced-motion .skill-slip, html.cortex-reduced-motion .skill-outcome { animation: none; }
+html[data-cx-motion='reduced'] .skill-hit-ring, html.cortex-reduced-motion .skill-hit-ring { animation: none; opacity: 0; }
+html[data-cx-motion='reduced'] .skill-stage-pip, html.cortex-reduced-motion .skill-stage-pip { transition: none; }
 @media (max-height: 560px) { .skill-slip { bottom: calc(96 * var(--u)); } }

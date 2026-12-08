@@ -3,7 +3,7 @@ export const message = (action, data = {}, after = 0) => ({ action, data, ...(af
 const m = message;
 const scenarios = [];
 const add = (id, group, title, description, messages, extra = {}) => scenarios.push({ id, group, title, description, messages, ...extra });
-export const positions = ['top-right', 'top-left', 'top', 'bottom-right', 'bottom-left', 'bottom'];
+export const positions = ['right', 'left', 'top-right', 'top-left', 'top', 'bottom-right', 'bottom-left', 'bottom'];
 const notice = (type = 'info', more = {}) => ({ id: 'sample', title: 'Equipment updated', description: 'Your patrol loadout is ready to collect.', type, duration: 8000, showDuration: true, ...more });
 const prompt = (id = 'sample', more = {}) => ({ id, owner: 'browser-lab', key: 'E', label: 'Inspect equipment', ...more });
 const world = (more = {}) => prompt('world', { x: .5, y: .5, distance: 1.4, ...more });
@@ -40,11 +40,11 @@ const pause = { quickMenu: true, title: 'CORTEX', player: 'Browser player', zone
 // Mirrors the built-in Cortex tab in imports/settings/client.lua (keys, sections,
 // options, defaults). The bridge turns its preview values into cortex:prefs.
 const cortexDefaults = { uiScale: 100, textSize: 'standard', dynamic_accent: '#8fcbbf', dynamic_opacity: 92, dynamic_motion: 'system',
-    dynamic_layout: true, controlHints: true, radialStyle: 'wheel', notifyPosition: 'top-right', notifyDuration: 'standard', notifyLimit: 5, notifySound: true,
+    dynamic_layout: true, controlHints: true, radialStyle: 'wheel', notifyPosition: 'right', notifyDuration: 'standard', notifyLimit: 5, notifyQuiet: false, notifySound: true,
     notifySoundPreset: 'mp_idle_kick', promptMarkers: true, promptScale: 'standard', invertScroll: false, showPercent: true };
 const labSounds = [['mp_idle_kick', 'MP Idle Kick', 'MP_IDLE_KICK'], ['mp_award', 'MP Award', 'MP_AWARD'], ['highlight_nav', 'Highlight Nav', 'HIGHLIGHT_NAV_UP_DOWN'],
     ['timer', 'Timer', 'TIMER'], ['atm_window', 'ATM Window', 'ATM_WINDOW']].map(([value, label, name]) => ({ value, label, name, set: 'HUD_FRONTEND_DEFAULT_SOUNDSET' }));
-const positionLabels = { 'top-right': 'Top right', 'top-left': 'Top left', top: 'Top centre', 'bottom-right': 'Bottom right', 'bottom-left': 'Bottom left', bottom: 'Bottom centre' };
+const positionLabels = { right: 'Middle right', left: 'Middle left', 'top-right': 'Top right', 'top-left': 'Top left', top: 'Top centre', 'bottom-right': 'Bottom right', 'bottom-left': 'Bottom left', bottom: 'Bottom centre' };
 export const cortexSettingsTab = { id: 'cortex', label: 'CORTEX', defaults: cortexDefaults,
     values: { ...cortexDefaults, dynamic_accent: '#9bbcd3', notifyDuration: 'long', promptMarkers: false }, fields: [
         { key: 'uiScale', section: 'Interface', type: 'slider', label: 'Interface size', min: 80, max: 130, step: 5, suffix: '%', description: 'Makes every Cortex prompt, menu and notification larger or smaller.' },
@@ -58,6 +58,7 @@ export const cortexSettingsTab = { id: 'cortex', label: 'CORTEX', defaults: cort
         { key: 'notifyPosition', section: 'Notifications', type: 'select', label: 'Position', description: 'Where notifications appear on screen.', options: positions.map(value => ({ value, label: positionLabels[value] })) },
         { key: 'notifyDuration', section: 'Notifications', type: 'select', label: 'Display time', description: 'How long notifications stay on screen before they leave.', options: [{ value: 'short', label: 'Short' }, { value: 'standard', label: 'Standard' }, { value: 'long', label: 'Long' }] },
         { key: 'notifyLimit', section: 'Notifications', type: 'select', label: 'Visible at once', description: 'The most notifications shown at the same time.', options: [{ value: 3, label: '3' }, { value: 5, label: '5' }, { value: 8, label: '8' }] },
+        { key: 'notifyQuiet', section: 'Notifications', type: 'toggle', label: 'Quiet notifications', description: 'Only warnings, errors and notices that wait for you appear. The rest go to recent notices, which the Look key shows.' },
         { key: 'notifySound', section: 'Notifications', type: 'toggle', label: 'Sound', description: 'Play a sound when a notification arrives.' },
         { key: 'notifySoundPreset', section: 'Notifications', type: 'soundList', label: 'Sound preset', description: 'The sound notifications use. Choosing one plays it.', options: labSounds, showWhen: { notifySound: true } },
         { key: 'promptMarkers', section: 'Prompts', type: 'toggle', label: 'Distant interaction markers', description: 'Show a small marker where you can interact before you are close enough to use it.' },
@@ -144,6 +145,22 @@ add('notify-untitled', 'Notifications', 'Long title-free copy', 'Long descriptio
 add('notify-stack', 'Notifications', 'Stack / capacity', 'Sixteen notices arrive together to exercise the production queue cap.', Array.from({ length: 16 }, (_, i) => m('notify', notice('info', { id: `notice-${i}`, title: `Notice ${i + 1}`, duration: 15000 }))));
 add('notify-limit', 'Notifications', 'Player limit & duration prefs', 'Player prefs: limit 3, lifetime x2. Two persistent notices are held past the cap (+N held); timed ones beyond it leave.', [m('cortex:prefs', { prefs: { notifyLimit: 3, notifyDuration: 2 } }), m('notify', notice('warning', { id: 'held-1', title: 'Persistent one', duration: 0 })), m('notify', notice('warning', { id: 'held-2', title: 'Persistent two', duration: 0 })), ...Array.from({ length: 4 }, (_, i) => m('notify', notice(['info', 'success', 'info', 'success'][i], { id: `limit-${i}`, title: `Timed ${i + 1}`, duration: 6000 }), 150 * (i + 1)))]);
 add('notify-update', 'Notifications', 'Update, hide & clear', 'Same-ID replacement at 1.5s, hide at 3s, and clear owner at 4.5s.', [m('notify', notice('info', { duration: 0 })), m('notify', notice('success', { title: 'Same ID, updated', duration: 0 }), 1500), m('hideNotify', { id: 'sample' }, 3000), m('notify', notice('warning'), 3500), m('clearNotifications', { owner: 'cortex-lib' }, 4500)]);
+const senders = { fleeca: { label: 'Fleeca', color: '#7fcf94' }, lucia: { label: 'Lucia', color: '#f0a3bb' }, dispatch: { label: 'Dispatch', color: '#9bbcd3', icon: 'shield' }, maze: { label: 'Maze Bank', color: '#7a1420' }, vangelico: { label: 'Vangelico', color: '#d9b56a', icon: 'star' } };
+const logged = (id, more) => ({ id, type: 'info', title: '', description: '', age: 0, seen: false, ...more });
+const peekEntries = [
+    logged(6, { sender: senders.lucia, description: "Car's out front. Don't take forever in there.", age: 20000 }),
+    logged(5, { sender: senders.fleeca, title: 'Deposit', description: '$2,500 deposited to checking.', age: 130000 }),
+    logged(4, { type: 'warning', sender: senders.dispatch, title: 'Silent alarm', description: 'Vangelico, Rockford Hills. Units responding from Vinewood and Davis, with air support requested if the suspects leave on foot.', age: 400000, seen: true }),
+    logged(3, { type: 'success', description: 'Vehicle stored', age: 1500000, seen: true }),
+    logged(2, { type: 'error', description: 'No compatible clothing pieces were available for this freemode model at all.', age: 4000000, seen: true }),
+    logged(1, { liveId: 'live', sender: senders.vangelico, description: 'This one is on screen, so the list leaves it out.', age: 1000 })
+];
+add('notify-senders', 'Notifications', 'Senders', 'Notices that come from someone in the world wear that sender\'s coin and name. A dark brand colour is lifted until it reads on the ink coin; warnings from a sender turn the name sand.', [m('notify', { id: 'fleeca', sender: senders.fleeca, title: 'Deposit', description: '$2,500 deposited to checking.', duration: 60000 }), m('notify', { id: 'lucia', sender: senders.lucia, description: "Car's out front. Don't take forever in there.", duration: 60000 }), m('notify', { id: 'dispatch', type: 'warning', sender: senders.dispatch, title: 'Silent alarm', description: 'Vangelico, Rockford Hills. Press [G] to respond.', duration: 60000 }), m('notify', { id: 'maze', type: 'error', sender: senders.maze, description: 'Card declined.', duration: 0 }), m('notify', notice('success', { id: 'plain-severity', title: 'Vehicle stored', duration: 60000 }))]);
+add('peek-list', 'Notifications', 'Look / recent notices', 'The Look key (or an open radial) lists recent notices under the live ones: new since the last look at full strength, older ones dimmed, long copy held to two lines.', [m('notify', { id: 'live', sender: senders.vangelico, description: 'This one is on screen, so the list leaves it out.', duration: 60000 }), m('peek', { active: true, entries: peekEntries })]);
+add('peek-bottom-left', 'Notifications', 'Look / bottom left', 'The list follows the player\'s notification corner and stacks upward there.', [m('notifySetPosition', { position: 'bottom-left' }), m('peek', { active: true, entries: peekEntries })]);
+add('peek-radial', 'Notifications', 'Look / with the radial', 'Opening a radial raises the look: recent notices appear beside it.', [radialShow(radialItems(6), { title: 'Actions' }), m('peek', { active: true, entries: peekEntries })]);
+add('peek-crowded', 'Notifications', 'Look / crowded column', 'Six live notices leave room for three recent ones, so the column stays on screen.', [m('cortex:prefs', { prefs: { notifyLimit: 8 } }), ...Array.from({ length: 6 }, (_, i) => m('notify', notice('info', { id: `crowd-${i}`, title: `Live notice ${i + 1}`, duration: 60000 }))), m('peek', { active: true, entries: peekEntries })]);
+add('peek-leave', 'Notifications', 'Look / release', 'The list leaves 2 s after it opens.', [m('peek', { active: true, entries: peekEntries }), m('peek', { active: false }, 2000)]);
 for (const style of ['bar', 'circle']) for (const position of ['top', 'middle', 'bottom']) add(`progress-${style}-${position}`, 'Progress', `${style} / ${position}`, 'Timed progress. Press Escape to simulate consumer cancellation.', [m('progressStart', { duration: 10000, label: 'Installing field equipment', style, position, canCancel: true })]);
 add('progress-cancel', 'Progress', 'Cancel & restart', 'Cancel after 2 seconds (sand outcome) and restart with a new label.', [m('progressStart', { duration: 12000, label: 'Cancelable work', canCancel: true }), m('progressEnd', { completed: false }, 2000), m('progressStart', { duration: 3000, label: 'Restarted work', style: 'circle' }, 3000)]);
 add('progress-locked', 'Progress', 'Non-cancelable', 'Runs to completion; Backspace and Escape do not cancel this specimen. Clear stage still resets it.', [m('progressStart', { duration: 6000, label: 'Finalizing installation', canCancel: false })]);
@@ -153,7 +170,9 @@ for (const style of ['bar', 'circle']) {
 }
 add('progress-controlled', 'Progress', 'Controlled value / long label', 'A controlled value at 62% with a long label, as the debug workbench drives it.', [m('debug:walkthrough', { revision: 1, run: { index: 5, completed: 5, total: 8, id: 'sample', title: 'Notifications, progress and the controls legend' } })]);
 add('progress-no-percent', 'Progress', 'Percent hidden (player pref)', 'showPercent = false: the bar and ring carry no numeric readout.', [m('cortex:prefs', { prefs: { showPercent: false } }), m('progressStart', { duration: 10000, label: 'Searching the glovebox', style: 'bar', position: 'bottom', canCancel: true })]);
-add('progress-no-percent-circle', 'Progress', 'Percent hidden / circle', 'showPercent = false on the ring.', [m('cortex:prefs', { prefs: { showPercent: false } }), m('progressStart', { duration: 10000, label: 'Searching the glovebox', style: 'circle', position: 'bottom' })]);
+add('progress-pref-top-circle', 'Progress', 'Player position, style and size', 'progressPosition = top, progressStyle = circle, progressSize = large over a call that asked for a bottom bar.', [m('cortex:prefs', { prefs: { progressPosition: 'top', progressStyle: 'circle', progressSize: 'large' } }), m('progressStart', { duration: 10000, label: 'Searching the glovebox', style: 'bar', position: 'bottom', canCancel: true })]);
+add('progress-pref-middle-small', 'Progress', 'Player middle / small bar', 'progressPosition = middle, progressStyle = bar, progressSize = small over a call that asked for a top circle.', [m('cortex:prefs', { prefs: { progressPosition: 'middle', progressStyle: 'bar', progressSize: 'small' } }), m('progressStart', { duration: 10000, label: 'Searching the glovebox', style: 'circle', position: 'top', canCancel: true })]);
+add('progress-no-percent-circle','Progress', 'Percent hidden / circle', 'showPercent = false on the ring.', [m('cortex:prefs', { prefs: { showPercent: false } }), m('progressStart', { duration: 10000, label: 'Searching the glovebox', style: 'circle', position: 'bottom' })]);
 for (const position of ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right']) add(`text-${position}`, 'Text & help', `Text / ${position}`, 'Text UI with its supported position, hand icon, and backdrop.', [m('textUIShow', { text: '[E] Inspect field equipment', position, icon: 'hand', backdrop: true })]);
 add('text-action', 'Text & help', 'Text / action keycap', 'The common case: one [KEY] token and a short action, frameless.', [m('textUIShow', { text: '[E] Open trunk', position: 'bottom-center' })]);
 add('text-multikey', 'Text & help', 'Text / multiple keys', 'Two actions and a compound key: [E] Open  [SHIFT+G] Lock.', [m('textUIShow', { text: '[E] Open trunk  [SHIFT+G] Lock', position: 'bottom-center' })]);
@@ -208,6 +227,8 @@ add('radial-compact', 'Radial', 'Wheel / compact-control', 'The smaller hardware
 add('radial-submenu', 'Radial', 'Submenu / back', 'Vehicle and Keys open mock submenus (chevrons). The breadcrumb names the path; RMB, Backspace or the centre returns and re-selects the parent item.', [radialShow(radialItems(6).map((item, i) => i === 0 || i === 3 ? { ...item, menu: `lab-child-${i}` } : item))], { behavior: 'radial-submenu' });
 add('radial-disabled', 'Radial', 'Disabled items', 'Two disabled actions: dim, no flip or mint arc when aimed at, clicks and number keys ignored.', [radialShow(radialItems(6).map((item, i) => i === 1 || i === 4 ? { ...item, disabled: true, description: i === 1 ? 'Your hands are full.' : undefined } : item))]);
 add('radial-long', 'Radial', 'Long labels', 'Long labels clamp to two lines in the slip and appear in full in the hub. Review at 1280x720 too.', [radialShow(['Open the complete vehicle equipment configuration', 'Inventory', 'Request emergency medical services', 'Keys', 'Supercalifragilisticexpialidocious', 'Settings and preferences for the Cortex interface'].map((label, i) => ({ id: `long-${i}`, label, icon: radialNames[i][1], description: 'A deliberately long description that must wrap inside the hub without covering the slips or running past three lines of copy.' })))]);
+add('radial-text-fit', 'Radial', 'Wheel / Text labels fit the slip', 'Labels with no icon stay inside their slip at every slot count: side slips take more, shorter lines and a smaller size before clamping; the hub still shows the full label.', [radialShow([{ id: 't1', label: 'Corkboard' }, { id: 't2', label: 'Office board, Maze Bank Arena' }], { title: 'My boards' })]);
+for (const count of [1, 3, 4, 6, 8]) add(`radial-text-fit-${count}`, 'Radial', `Wheel / Text labels, ${count}`, 'Long and short text labels on every slot.', [radialShow(['Office board, Maze Bank Arena', 'Corkboard', 'Detective wall, Vinewood Hills', 'War room, Mission Row', 'Notice board', 'Request emergency medical services', 'Keys', 'Supercalifragilisticexpialidocious'].slice(0, count).map((label, i) => ({ id: `fit-${i}`, label })), { title: 'My boards' })]);
 add('radial-glyphs', 'Radial', 'Glyph icons', 'Single-character icons render in display type; emoji become a silhouette; an unknown icon name or no icon gives the label the room.', [radialShow([{ id: 'g1', label: 'Seat one', icon: '1' }, { id: 'g2', label: 'Seat two', icon: '2' }, { id: 'g3', label: 'Help', icon: '?' }, { id: 'g4', label: 'Taxi', icon: '🚕' }, { id: 'g5', label: 'Engine', icon: 'engine' }, { id: 'g6', label: 'No icon' }])]);
 const fanPrefs = () => m('cortex:prefs', { prefs: { radialStyle: 'fan' } });
 const caseBoards = [{ id: 'put', label: 'Put up a board', icon: 'plus', description: 'Pick a size, then aim at a wall.' }, { id: 'mine', label: 'My boards', icon: 'list', badge: 3, menu: 'lab-child-mine', description: 'Move, rename or take down your boards.' }];
@@ -259,6 +280,48 @@ add('context-long', 'Dialogs', 'Form / long (720p scroll)', 'Fourteen fields: th
     : i % 5 === 4 ? { name: `pick${i}`, type: 'select', label: `Category ${i + 1}`, options: choices }
     : { name: `line${i}`, type: 'input', label: `Detail ${i + 1}`, required: i === 0, description: i === 1 ? 'A description under the label, before the well.' : '' }) })]);
 add('context-empty', 'Dialogs', 'Empty form', 'No fields, with working confirm and cancel controls.', [m('contextMenu', { session: 1, title: 'Empty form', fields: [] })]);
+add('ox-input-all', 'Dialogs', 'ox_lib / extended inputs', 'Bridged ox_lib field types: textarea, slider, multi-select, date, date-range, time and solid-swatch color picker.', [m('contextMenu', {
+    session: 1,
+    title: 'Dispatch profile',
+    size: 'md',
+    fields: [
+        { name: 'notes', type: 'textarea', label: 'Briefing notes', placeholder: 'Enter shift notes...', autosize: true },
+        { name: 'volume', type: 'slider', label: 'Siren gain', min: 0, max: 100, step: 5 },
+        { name: 'certs', type: 'multi-select', label: 'Certifications', searchable: true, clearable: true, options: [{ value: 'air', label: 'Air Support' }, { value: 'k9', label: 'K9 Unit' }, { value: 'swat', label: 'SWAT' }, { value: 'motor', label: 'Motor' }] },
+        { name: 'shiftDate', type: 'date', label: 'Shift date', clearable: true, returnString: true },
+        { name: 'shiftTime', type: 'time', label: 'Start time', format: '24', clearable: true, returnString: true },
+        { name: 'tagColor', type: 'color', label: 'Unit colour', format: 'hex' }
+    ],
+    values: { volume: 65, certs: ['air', 'k9'], tagColor: '#8fcbbf' }
+})]);
+add('ox-context', 'Menus', 'ox_lib / Context menu', 'Clickable Cortex context slip with Back button, inline markdown, progress meter, submenu chevron, disabled row and adjacent metadata panel.', [m('oxContextOpen', {
+    session: 1,
+    id: 'garage-context',
+    title: 'Mission Row Garage',
+    menu: 'parent-hub',
+    canClose: true,
+    options: [
+        {
+            key: 1,
+            title: 'Interceptor Cruiser',
+            description: 'Patrol interceptor with **Stage 2** tune and `ALPR` pod.',
+            icon: 'car',
+            iconColor: '#8fcbbf',
+            progress: 74,
+            colorScheme: '#8fcbbf',
+            arrow: true,
+            hasMenu: true,
+            actionable: true,
+            metadata: [
+                { label: 'Plate', value: '42GSD901' },
+                { label: 'Fuel', value: '74%', progress: 74, colorScheme: '#8fcbbf' },
+                { label: 'Body', value: '98%', progress: 98, colorScheme: '#9bc2ae' }
+            ]
+        },
+        { key: 2, title: 'Inspect Loadout', description: 'Check trunk gear before roll-out.', icon: 'shield', actionable: true },
+        { key: 3, title: 'Impounded Unit', description: 'Requires supervisor clearance.', icon: 'lock', disabled: true, actionable: false }
+    ]
+})]);
 add('interactions-screen', 'Interactions', 'Screen / key labels', 'All eight screen slots with common keycap widths.', [m('interaction:update', { items: ['E', 'SHIFT E', 'BACKSPACE', 'MOUSE1', 'F7', 'SPACE', 'CTRL', '?'].map((key, i) => prompt(`key-${i}`, { key, label: `Action ${i + 1}` })) })]);
 add('interactions-axis', 'Interactions', 'Screen / arrow axes', 'Seated controls from cortex-emotemenu: an arrow pair is one axis glyph in a disc, not a combo pill.', [m('interaction:update', { items: [prompt('sit-stand', { key: 'E', label: 'Stand' }), prompt('sit-style', { key: '← →', label: 'Pose' }), prompt('sit-adjust', { key: '↑ ↓', label: 'Height' })] })]);
 add('interactions-target', 'Interactions', 'Target panel', 'Shared target-panel presentation with multiple actions.', [m('interaction:update', { items: [prompt('talk', { label: 'Talk', panel: { id: 'person', label: 'STRANGER', variant: 'target' } }), prompt('inspect', { key: 'G', label: 'Inspect', panel: { id: 'person', label: 'STRANGER', variant: 'target' } })] })]);
@@ -291,13 +354,17 @@ add('interactions-list-mixed', 'Interactions', 'List / mixed keys', 'Two E rows 
 add('interactions-list-hold', 'Interactions', 'List / hold on the selected row', 'The hold ring runs on the selected disc (3 s). The wheel is frozen while it runs.', [m('interaction:world', { items: listRows([{ id: 'pick', label: 'Pick lock', key: 'E', holdDuration: 3000 }, { id: 'knock', label: 'Knock', key: 'E' }], { selected: 0 }).map((row, i) => i === 0 ? { ...row, holdActive: true, holdRevision: 1 } : row) })]);
 add('interactions-list-edge', 'Interactions', 'List / right edge + low', 'A list anchored near the right and bottom edges flips its labels and stays inside the viewport.', [m('interaction:world', { items: listRows(fridgeRows.slice(0, 3), { x: .9, y: .93 }) })], { behavior: 'list' });
 add('interactions-fridge', 'Interactions', 'Fridge (reference)', 'The GTA-style merged list over the fridge with the help legend GRAB E / BACK BACKSPACE bottom-right.', [m('interaction:world', { items: listRows(fridgeRows, { selected: 1, x: .27, y: .465 }) }), grabHelp], { behavior: 'list' });
+const thing = (id, x, y, more = {}) => world({ id, owner: 'cortex-lib', group: `cortex-lib:${id}`, selected: true, x, y, distance: 1.3, ...more });
+add('things-states', 'Things', 'States on one thing', 'A thing at rest is one key and one verb. A status note sits under the verb, a +1 mark means the wheel has more, and a hollow disc with a reason means nothing can be done here right now.', [m('interaction:world', { items: [thing('rest', .16, .3, { label: 'Use' }), thing('note', .42, .3, { label: 'Use', note: '2 left' }), thing('more', .68, .3, { label: 'Use', more: 1 }), thing('both', .16, .62, { label: 'Service', note: 'Yours', more: 2, holdDuration: 1200 }), thing('blocked', .42, .62, { label: 'In use', blocked: true }), thing('soldout', .68, .62, { label: 'Sold out', blocked: true })] })]);
+add('things-open', 'Things', 'Wheel opened', 'One wheel step opens the same merged list every prompt uses. The note stays on the selected verb.', [m('interaction:world', { items: listRows([{ id: 'use', label: 'Use', key: 'E', note: '2 left' }, { id: 'service', label: 'Service', key: 'E' }], { group: 'cortex-lib:open' }) })], { behavior: 'list' });
+add('things-stress', 'Things', 'Long text and the right edge', 'Longest allowed verb (24), note and reason (40), at the left and flipped at the right edge.', [m('interaction:world', { items: [thing('long', .12, .3, { label: 'Refill from the dolly now', note: 'Needs 12 crates of Sprunk, you carry 3 WW', more: 3 }), thing('long-blocked', .12, .62, { label: 'Closed by the owner until the restock WW', blocked: true }), thing('edge', .92, .3, { label: 'Use', note: 'Sold out of everything', more: 1 }), thing('edge-blocked', .92, .62, { label: 'In use', blocked: true })] })]);
 add('interactions-screen-help', 'Interactions', 'Screen prompts + help legend', 'Screen prompts lift above the bottom-right help legend instead of overlapping it.', [m('interaction:update', { items: [prompt('trunk', { label: 'Open trunk' }), prompt('hood', { key: 'G', label: 'Open hood' })] }), grabHelp]);
 add('settings-all', 'Settings', 'All field types', 'Search, tabs, sections, advanced and conditional fields, reset, preview, Apply, Save, and Discard. Persistence is browser-only.', [m('settingsOpen', settings())]);
 add('settings-cortex', 'Settings', 'Cortex tab', 'The built-in player preferences: Interface, Notifications, Prompts and Progress. Interface size and text size preview live through cortex:prefs; Discard rolls them back.', [m('settingsOpen', cortexSettings())]);
 add('settings-scrim', 'Settings', 'Scrim over a bright scene', 'Pick the bright or image backdrop: the 55% ink scrim must keep every row legible. The heavy game blur is native (client/pause.lua) and cannot appear in a browser.', [m('notify', notice('info', { duration: 60000 })), m('settingsOpen', cortexSettings())]);
-add('settings-720p', 'Settings', 'Cortex tab / 720p', 'Review at 1280x720: header, script rail, section chips, rows and the action footer fit without clipping; the rail and the list scroll on their own.', [m('settingsOpen', cortexSettings())]);
+add('settings-720p', 'Settings', 'Cortex tab / 720p', 'Review at 1280x720: search header, group rail, script list, rows and the action footer fit without clipping; the rail and the list scroll on their own.', [m('settingsOpen', cortexSettings())]);
 add('settings-empty', 'Settings', 'No registered tabs', 'Empty settings registry.', [m('settingsOpen', settings({ tabs: [] }))]);
-add('settings-library', 'Settings', 'Script library', 'Every registered script on the grouped rail: Cortex first, Everyday, Equipment, Activities and Staff in order, scripts by name, an ungrouped script under Other. Admin carries sections for the chips; change a value to see the dirty marks.', [m('settingsOpen', librarySettings())]);
+add('settings-library', 'Settings', 'Script library', 'Groups on the rail (Everyday, Equipment, Activities, Staff, Other), each group one continuous list of its scripts with Cortex first. Tab steps scripts, typing searches; change a value to see the dirty marks.', [m('settingsOpen', librarySettings())]);
 add('settings-many', 'Settings', 'Many tabs & long content', 'Long tab labels, scrolling fields, search, and empty results.', [m('settingsOpen', settings({ tabs: Array.from({ length: 12 }, (_, i) => ({ ...settingsTabs[0], id: `tab-${i}`, label: `Resource ${i + 1} configuration`, fields: [...settingsTabs[0].fields, ...Array.from({ length: 20 }, (_, n) => ({ key: `extra-${n}`, type: 'toggle', label: `Extended field ${n + 1} with a long readable label`, section: 'More fields' }))] })) }))]);
 add('settings-failure', 'Settings', 'Failed preview / save', 'The next user callback fails once. Check rollback or error feedback, then retry. Readiness callbacks still succeed.', [m('settingsOpen', settings())], { failNext: true });
 add('pause-home', 'Quick menu', 'Home & native handoffs', 'Quick menu, guide, locations, and disconnect UI. Native game actions return an explicit unavailable response.', [m('settingsOpen', settings({ page: 'home' }))]);
@@ -311,9 +378,27 @@ add('skill-trace-invalid', 'Skill checks', 'Trace / knob mid-sweep & invalid', '
 add('skill-outcome-clear', 'Skill checks', 'Outcome / clear', 'Injected knob progress, then a Lua success: the slip tag shows briefly and leaves.', [m('skill:open', { session: 1, config: skillConfig('trace') }), m('skill:trace', { session: 1, progress: .8, invalid: false }, 500), m('skill:close', { session: 1, success: true, reason: 'success' }, 900)]);
 add('skill-outcome-missed', 'Skill checks', 'Outcome / missed', 'A Lua miss on the radial: soft red slip tag.', [m('skill:open', { session: 1, config: skillConfig('radial') }), m('skill:close', { session: 1, success: false, reason: 'missed' }, 900)]);
 add('skill-mash-progress', 'Skill checks', 'Mash / mid progress', 'Injected accepted taps: the ring fills against decay and the keycap presses.', [m('interaction:world', { items: [world({ id: 'mash', label: 'Build pressure' })] }), m('skill:open', { session: 1, owner: 'browser-lab', config: skillConfig('mash', { decay: .05 }) }), m('skill:progress', { session: 1, progress: .6 }, 300)], { behavior: 'skill-mash' });
+add('skill-radial-stages', 'Skill checks', 'Radial / multi-stage (ox_lib)', 'Three sequential radial stages bridged from ox_lib: header counter 1 / 3, stage pips and hit pulse without closing the slip.', [m('skill:open', {
+    session: 1,
+    owner: 'browser-lab',
+    config: skillConfig('radial', {
+        label: 'Lockpick Tumbler',
+        duration: 24000,
+        stages: [
+            { key: 'E', speed: 0.42, targetStart: 0.45, targetSize: 0.14 },
+            { key: 'R', speed: 0.62, targetStart: 0.35, targetSize: 0.11 },
+            { key: 'E', speed: 0.78, targetStart: 0.52, targetSize: 0.08 }
+        ]
+    })
+})], { behavior: 'skill-radial' });
 add('debug-workbench', 'Debug workbench', 'Workbench menu', 'The shipped workbench, populated with browser fixture entries. Running an entry opens its lab scenario.', [m('debug:open', { session: 1, history: [], catalog: [{ id: 'notify_info', title: 'Information notice', group: 'Notifications', description: 'Browser fixture' }, { id: 'settings_all', title: 'Settings', group: 'Settings', description: 'Browser fixture' }, { id: 'anchor_hold', title: 'Hold prompt', group: 'Interactions', description: 'Browser fixture' }] })]);
 add('debug-walkthrough', 'Debug workbench', 'Test All progress', 'The production walkthrough indicator with simulated completion updates.', [m('debug:walkthrough', { revision: 1, run: { index: 1, completed: 0, total: 3, id: 'first', title: 'Notifications' } }), m('debug:walkthrough', { revision: 2, run: { index: 2, completed: 1, total: 3, id: 'second', title: 'Settings' } }, 1800), m('debug:walkthrough', { revision: 3, run: { index: 3, completed: 3, total: 3, id: 'third', title: 'Complete' } }, 3600)]);
 const profile = { accent: '#8fcbbf', opacity: 92, scale: 100, motion: 'full' };
+for (const [design, label] of [['leonida', 'Lore Friendly'], ['vi', 'VI']]) {
+    const skin = m('cortex:presentation', { v: 1, revision: 1, profile: { ...profile, design }, viewport: { width: 1920, height: 1080, inset: 40 }, surfaces: [] });
+    add(`skin-${design}`, 'Skins', `${label} / notices, progress & prompt`, `cortex-hud's ${label} design reskins the shared surfaces: ${design === 'vi' ? 'frameless notices with round coins' : 'a flat card per notice'}, the progress bar and the text prompt.`, [skin, m('notify', { id: 'fleeca', sender: senders.fleeca, title: 'Deposit', description: '$2,500 deposited to checking.', duration: 60000 }), m('notify', notice('warning', { id: 'warn', title: 'Fuel low', description: 'Find a station before the tank runs dry.', duration: 60000 })), m('notify', { id: 'headline', type: 'success', description: 'Vehicle stored', duration: 60000 }), m('progressStart', { duration: 20000, label: 'Repairing engine', style: 'bar', position: 'bottom', canCancel: true }), m('textUIShow', { text: '[E] Open trunk', position: 'top-center' })]);
+    add(`skin-${design}-look`, 'Skins', `${label} / Look & circle`, `The Look list ${design === 'vi' ? 'frameless' : `as one ${label} card`} under a live notice, beside a progress circle.`, [skin, m('notify', { id: 'live', sender: senders.vangelico, description: 'This one is on screen, so the list leaves it out.', duration: 60000 }), m('peek', { active: true, entries: peekEntries }), m('progressStart', { duration: 20000, label: 'Picking lock', style: 'circle', position: 'bottom' }), m('textUIShow', { text: 'Hold [E] to pick the lock. Release early or press [BACKSPACE] to stop.', position: 'bottom-left', icon: 'hand' })]);
+}
 add('presentation', 'Layout & lifecycle', 'Safe zone / dynamic layout', 'Mock viewport and occupied surface geometry exercise the real shared presentation adapter.', [m('notify', notice()), m('interaction:update', { items: [prompt()] }), m('textUIShow', { text: 'Layout collision specimen', position: 'bottom-left' }), m('cortex:presentation', { v: 1, revision: 1, profile, viewport: { width: 1920, height: 1080, inset: 80 }, surfaces: [{ key: 'mock-hud', owner: 'cortex-hud', fixed: true, x: 20, y: 800, width: 500, height: 260, priority: 100 }] })]);
 add('reduced-motion', 'Layout & lifecycle', 'Reduced motion', 'Shared presentation reduced-motion profile. OS reduced-motion preferences also apply to the UI.', [m('cortex:presentation', { v: 1, revision: 1, profile: { ...profile, motion: 'reduced' }, viewport: { width: 1920, height: 1080, inset: 40 }, surfaces: [] }), m('notify', notice()), m('interaction:update', { items: [prompt()] })]);
 add('lifecycle', 'Layout & lifecycle', 'Open, close & stale sessions', 'Open a menu, reject a stale close at 1s, close at 2s, reopen at 3s.', [m('menuOpen', menu()), m('menuClose', { session: 99 }, 1000), m('menuClose', { session: 1 }, 2000), m('menuOpen', menu({ session: 2, title: 'Reopened session' }), 3000)]);

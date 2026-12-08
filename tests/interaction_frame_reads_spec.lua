@@ -184,7 +184,7 @@ local function exercise(rendererPath)
     f.screenX = 0.7
     assert(f:frame(32) == 0)
     assert(f.messages[#f.messages].action == 'interaction:worldMove', 'motion uses the existing move protocol')
-    assert(delta(f, before, 'projection') == 16, 'all eight anchors still project on both render passes')
+    assert(delta(f, before, 'projection') == 2, 'identical stacked anchor coordinates coalesce to one projection per render pass')
 
     -- Existing model freshness stays per descriptor, exactly 15 renderer passes.
     f.entities[500].model, f.entities[500].bones.bonnet = 101, 3
@@ -348,12 +348,13 @@ assert(staggered.after['bonePosition:500'] - staggered.before['bonePosition:500'
 assert(candidate.distinctAfter['offset:500'] - candidate.distinctBefore['offset:500'] == 2, 'distinct offsets stay distinct')
 assert(candidate.distinctAfter['bonePosition:500'] - candidate.distinctBefore['bonePosition:500'] == 2, 'distinct bones stay distinct')
 assert(candidate.distinctAfter['bonePosition:600'] - (candidate.distinctBefore['bonePosition:600'] or 0) == 1, 'entities stay distinct')
+assert(candidate.distinctAfter['projection:'] - candidate.distinctBefore['projection:'] == 4, 'distinct coordinates still project independently')
 assert(candidate.playerAfter['coords:1'] - candidate.playerBefore['coords:1'] == 1, 'player coordinates are read once per pass')
 for _, name in ipairs({ 'exists', 'model', 'coords', 'offset', 'boneIndex', 'bonePosition' }) do
     assert(candidate.capacityAfter[name .. ':500'] - candidate.capacityBefore[name .. ':500'] == 1,
         name .. ' is shared across owners at the sixteen-row capacity')
 end
-assert(candidate.capacityAfter['projection:'] - candidate.capacityBefore['projection:'] == 16, 'capacity does not cut projections')
+assert(candidate.capacityAfter['projection:'] - candidate.capacityBefore['projection:'] == 1, 'identical coordinates coalesce across owners at sixteen-row capacity')
 
 if arg and arg[1] then
     local baseline = exercise(arg[1])
@@ -368,7 +369,7 @@ if arg and arg[1] then
         end
         return result
     end
-    print(('mock native counts, eight shared bone-offset rows: cold %d -> %d; warm %d -> %d; projection 8 -> 8 each pass')
+    print(('mock native counts, eight shared bone-offset rows: cold %d -> %d; warm %d -> %d; projection 8 -> 1 each pass')
         :format(total(baseline.cold), total(candidate.cold), total(baseline.warm, baseline.cold), total(candidate.warm, candidate.cold)))
 end
 print('interaction frame reads: sharing, freshness, geometry, model/bone invalidation, deletion, capacity, tiers and cleanup passed')

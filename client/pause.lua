@@ -76,17 +76,23 @@ end
 -- The pause worker asks every pass (every frame while the quick menu is on);
 -- a convar read is a string native, so the answer is reused for 8 calls:
 -- about 2 seconds idle, or 8 frames while the quick menu is on.
+local _IsControlJustPressed = IsControlJustPressed
+local _IsControlJustReleased = IsControlJustReleased
+local _DisableFrontendThisFrame = DisableFrontendThisFrame
+local _GetGameTimer = GetGameTimer
+
+local hasConvarListener = type(AddConvarChangeListener) == 'function'
 local quickMenuValue, quickMenuReads = false, 0
 local function quickMenuEnabled()
     if quickMenuReads <= 0 then
         quickMenuValue = GetConvarInt('cortex_pause_replace_native', 0) == 1
-        quickMenuReads = 8
+        quickMenuReads = hasConvarListener and math.huge or 8
     end
-    quickMenuReads = quickMenuReads - 1
+    if not hasConvarListener then quickMenuReads = quickMenuReads - 1 end
     return quickMenuValue
 end
 -- A server owner's live change applies at once where the runtime reports it.
-if type(AddConvarChangeListener) == 'function' then
+if hasConvarListener then
     AddConvarChangeListener('cortex_pause_replace_native', function() quickMenuReads = 0 end)
 end
 local title = GetConvar('cortex_pause_title', 'CORTEX'):sub(1, 48)
@@ -528,15 +534,15 @@ CreateThread(function()
             local gesture = false
             for index = 1, #pauseControls do
                 local binding = pauseControls[index]
-                binding.pressed = IsControlJustPressed(binding[1], binding[2])
-                binding.released = IsControlJustReleased(binding[1], binding[2])
+                binding.pressed = _IsControlJustPressed(binding[1], binding[2])
+                binding.released = _IsControlJustReleased(binding[1], binding[2])
                 if binding.pressed or binding.released or binding.armed then gesture = true end
             end
             if gesture then
-                if (bypassUntil == 0 or GetGameTimer() >= bypassUntil) and not pauseInputBusy() then
+                if (bypassUntil == 0 or _GetGameTimer() >= bypassUntil) and not pauseInputBusy() then
                     -- Suppress even an unarmed release (e.g. held on startup),
                     -- but never treat it as permission to open Cortex.
-                    DisableFrontendThisFrame()
+                    _DisableFrontendThisFrame()
                     local requested = false
                     for index = 1, #pauseControls do
                         local binding = pauseControls[index]

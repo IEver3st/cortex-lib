@@ -385,8 +385,14 @@ local function updateLook(ped)
     local target = nil
     local first = nearList[1]
     local walking = use ~= nil and use.accepted == true
+    local directLookup = INTERNAL and rawget(lib, '_getInteractionForSkillCheck') or nil
     for id, row in pairs(shown) do
-        row.visible = registry(lib.isInteractionVisible, id) == true
+        if directLookup then
+            local entry = directLookup(HOST, id)
+            row.visible = entry ~= nil and entry.active == true and entry.visible == true
+        else
+            row.visible = registry(lib.isInteractionVisible, id) == true
+        end
         if row.visible and row.inst == first and not walking then target = first.entity end
     end
     if target == lookEntity then return end
@@ -438,7 +444,7 @@ local function scan()
             if #batch < MAX_KEYS_PER_QUERY then batch[#batch + 1] = inst else inst.lockFresh = false end
         end
 
-        if not quiet and distance <= inst.def.markerRangeSquared then
+        if not quiet and distance <= inst.scanRangeSquared then
             local slot = #candidates + 1
             while slot > 1 and candidates[slot - 1].distance > distance do
                 candidates[slot] = candidates[slot - 1]
@@ -557,7 +563,7 @@ local function walk(current, stand)
     local inst = current.inst
     local ped = PlayerPedId()
     local entity = GetEntityCoords(inst.entity)
-    local reach = inst.def.range + 1.0
+    local reach = inst.def.range + inst.offsetLen + 1.0
     local dx, dy, dz = stand.x - entity.x, stand.y - entity.y, stand.z - entity.z
     if dx * dx + dy * dy + dz * dz > reach * reach then return true end
 
@@ -584,7 +590,8 @@ local function walk(current, stand)
     local at = GetEntityCoords(ped)
     entity = GetEntityCoords(inst.entity)
     dx, dy, dz = at.x - entity.x, at.y - entity.y, at.z - entity.z
-    if dx * dx + dy * dy + dz * dz > inst.def.range * inst.def.range then return false, 'too_far' end
+    local walkReach = inst.def.range + inst.offsetLen
+    if dx * dx + dy * dy + dz * dz > walkReach * walkReach then return false, 'too_far' end
     return true
 end
 
@@ -832,14 +839,17 @@ exports('thingAdd', function(thingId, entity, key, offset)
     if def.count >= MAX_INSTANCES_PER_OWNER then return false, 'too many instances' end
 
     local coords = GetEntityCoords(entity)
+    local ox = type(offset) == 'table' and tonumber(offset.x) or 0.0
+    local oy = type(offset) == 'table' and tonumber(offset.y) or 0.0
+    local oz = type(offset) == 'table' and tonumber(offset.z) or 0.0
+    local offsetLen = math.sqrt(ox * ox + oy * oy + oz * oz)
+    local scanRange = def.markerRange + offsetLen
     serial = serial + 1
     local inst = {
         def = def, entity = entity, model = GetEntityModel(entity), key = key, keyText = id, serial = serial,
-        offset = {
-            x = type(offset) == 'table' and tonumber(offset.x) or 0.0,
-            y = type(offset) == 'table' and tonumber(offset.y) or 0.0,
-            z = type(offset) == 'table' and tonumber(offset.z) or 0.0,
-        },
+        offset = { x = ox, y = oy, z = oz },
+        offsetLen = offsetLen,
+        scanRangeSquared = scanRange * scanRange,
         x = coords.x, y = coords.y, z = coords.z, distance = math.huge,
         near = false, hidden = false, report = nil,
         lockHolder = 0, lockCounter = 0, lockFresh = false,

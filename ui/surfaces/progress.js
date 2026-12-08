@@ -31,6 +31,9 @@ const PROGRESS_OUTCOME_HOLD_MS = { complete: 480, cancel: 900 };
 const PROGRESS_COMPLETE_TOLERANCE_MS = 150;
 const PROGRESS_RING_STROKE = 12;
 const PROGRESS_RING_RADIUS = 50 - PROGRESS_RING_STROKE / 2;
+const PROGRESS_POSITIONS = ['bottom', 'middle', 'top'];
+const PROGRESS_STYLES = ['bar', 'circle'];
+const PROGRESS_SIZE_SCALES = { small: 0.85, standard: 1, large: 1.2 };
 
 function resolveProgressOutcome(explicit, controlled, value, elapsed, duration) {
     if (explicit === 'complete' || explicit === 'cancel') return explicit;
@@ -139,16 +142,18 @@ function ProgressBar({ active, duration, label, position, style, canCancel, valu
 
     const shownPhase = active ? 'running' : phase;
     const visible = Boolean(active) || phase === 'complete' || phase === 'cancel';
-    const circle = style === 'circle';
-    const pct = Math.max(0, Math.min(100, controlled ? value : (shownPhase === 'complete' ? 100 : percent)));
+    const circle = (PROGRESS_STYLES.includes(prefs.progressStyle) ? prefs.progressStyle : style) === 'circle';
+    const placed = PROGRESS_POSITIONS.includes(prefs.progressPosition) ? prefs.progressPosition : (position || 'bottom');
+    const pct =Math.max(0, Math.min(100, controlled ? value : (shownPhase === 'complete' ? 100 : percent)));
     const fraction = pct / 100;
     const cancelled = shownPhase === 'cancel';
     const showPercent = prefs.showPercent !== false;
     const readout = cancelled ? 'Cancelled' : (showPercent ? `${Math.round(pct)}%` : '');
     const tone = cancelled ? 'warning' : 'accent';
 
-    const containerClass = ['progress-container', position || 'bottom', visible ? 'active' : '',
+    const containerClass = ['progress-container', placed, visible ? 'active' : '',
         `is-${shownPhase}`].filter(Boolean).join(' ');
+    const containerStyle = { '--progress-scale': PROGRESS_SIZE_SCALES[prefs.progressSize] || 1 };
 
     let hintNode = null;
     if (shownPhase === 'running' && (hint || canCancel)) {
@@ -199,7 +204,7 @@ function ProgressBar({ active, duration, label, position, style, canCancel, valu
         labelNode
     );
 
-    return React.createElement('div', { id: `${id}-container`, className: containerClass, 'aria-hidden': !visible },
+    return React.createElement('div', { id: `${id}-container`, className: containerClass, style: containerStyle, 'aria-hidden': !visible },
         React.createElement('div', {
             className: `progress-wrapper ${circle ? 'is-circle' : 'is-bar'}${canCancel ? ' is-cancelable' : ''}`,
             'data-cortex-surface': 'instrument',

@@ -314,8 +314,13 @@ local style = {
     border = '1px solid #fff', poison = function() end,
 }
 style.cycle = style
-assert(lib.showTextUI('Prompt', { style = style }))
+assert(lib.isTextUIOpen() == false, 'text UI must report closed initially')
+assert(lib.showTextUI('Prompt', { style = style, icon = 'fa-solid fa-triangle-exclamation-extended' }))
+local openText, currentText = lib.isTextUIOpen()
+assert(openText == true and currentText == 'Prompt', 'isTextUIOpen must report active state and current text')
 local textMessage = messages[#messages]
+assert(textMessage.data.icon == 'fa-solid fa-triangle-exclamation-extended',
+    'text UI must accept Font Awesome icon strings up to 128 bytes')
 assert(textMessage.data.style.backgroundColor == '#000' and textMessage.data.style.borderColor == 'var(--state-focus)'
     and textMessage.data.style.poison == nil,
     'text UI styles must contain only supported string keys')
@@ -324,6 +329,10 @@ local textOk, textError = lib.showTextUI('Hijack', {})
 assert(textOk == false and textError == 'not_owner', 'an unrelated owner must not replace active text UI')
 invoking = 'owner-a'
 assert(lib.hideTextUI())
+local closedText, clearedText = lib.isTextUIOpen()
+assert(closedText == false and clearedText == nil, 'hideTextUI must clear isTextUIOpen state')
+assert(lib.showTextUI('BadIcon', { icon = string.rep('x', 129) }) == false,
+    'text UI must reject icons longer than 128 bytes')
 assert(lib.showTextUI('Bad', { style = { color = 'red;position:fixed' } }) == false,
     'text UI must reject unsafe CSS values')
 

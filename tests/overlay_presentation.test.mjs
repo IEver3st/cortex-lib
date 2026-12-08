@@ -498,6 +498,21 @@ test('text UI renders key tokens as keycaps and chooses action or sentence type'
     const slip = TextUI({ open: true, text: 'x', style: plate, backdrop: true, icon: 'hand' });
     assert.match(slip.props.className, /textui-backdrop/);
     assert.ok(byClass(slip, 'textui-icon'));
+
+    const withMenuGlyphs = surface('text.js', {
+        extra: {
+            resolveMenuIcon: icon => icon === 'fa-solid fa-triangle-exclamation'
+                ? { type: 'path', d: 'M12 2L2 20h20L12 2z' }
+                : { type: 'text', text: 'UN' },
+        },
+    })('TextUI');
+    const faTree = withMenuGlyphs({ open: true, text: 'Danger', icon: 'fa-solid fa-triangle-exclamation' });
+    const faIcon = byClass(faTree, 'textui-icon');
+    assert.ok(faIcon, 'TextUI falls back to Cortex menu glyph paths for Font Awesome / shared icons');
+    assert.ok(elements(faIcon).some(node => node.type === 'path' && node.props.d === 'M12 2L2 20h20L12 2z'));
+    const unknownIconTree = withMenuGlyphs({ open: true, text: 'Plain', icon: 'unknown-icon-name' });
+    assert.equal(byClass(unknownIconTree, 'textui-icon'), undefined, 'TextUI ignores text-only monogram fallbacks');
+
     assert.equal(surface('text.js', { states: [false] })('TextUI')({ open: false, text: 'x' }), null);
 });
 

@@ -23,6 +23,7 @@
         'cortex-rewind': [['rewind', '.rewind-instrument', false, 90]],
         'cortex-death': [['death', '.incapacitated-overlay .content', true, 100]],
         'cortex-emotemenu': [['menu', '.menu-shell', true, 100]],
+        'cortex-mdt': [['mdt', '.mdt-shell', true, 100]],
         'cortex_mdtsv': [['mdt', '.mdt-shell', true, 100]],
         'cortex_soundtool': [['sound', '.sound-tester-panel', true, 100]],
         'cortex-admin': [['admin', '.admin-shell', true, 100]],
@@ -183,7 +184,9 @@
         const result = await post('cortexPresentationSurfaces', { surfaces });
         if (result.ok) lastSignature = signature;
         inFlight = false;
-        if (!destroyed) schedule();
+        if (destroyed) return;
+        if (result.ok || result.error === 'rate_limited') schedule();
+        else if (!timer) timer = setTimeout(update, 5000);
     }
     function schedule() {
         if (!timer && !destroyed) timer = setTimeout(update, 200);
@@ -222,7 +225,7 @@
             if (state && message.data.revision < state.revision) return;
             state = message.data;
             setStyle(root, '--cx-safe', `${Math.max(12, state.viewport.inset || 0)}px`);
-            const menuOwners = ['cortex-admin', 'cortex-emotemenu', 'cortex_mdtsv', 'cortex_soundtool'];
+            const menuOwners = ['cortex-admin', 'cortex-emotemenu', 'cortex-mdt', 'cortex_mdtsv', 'cortex_soundtool'];
             root.classList.toggle('cortex-modal-active', state.modal === true
                 || state.surfaces.some(surface => menuOwners.includes(surface.owner)));
             root.classList.toggle('cortex-settings-active', state.settings === true);

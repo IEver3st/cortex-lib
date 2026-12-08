@@ -236,6 +236,9 @@ local cortexDefaults = {
     promptScale = 'standard',
     invertScroll = false,
     showPercent = true,
+    progressPosition = 'auto',
+    progressStyle = 'auto',
+    progressSize = 'standard',
     volumetricLights = false,
 }
 
@@ -249,16 +252,16 @@ local cortexFields = {
     {
         key = 'uiScale', section = SECTION_INTERFACE, type = 'slider',
         label = 'Interface size', min = 80, max = 130, step = 5, suffix = '%',
-        description = 'Makes every Cortex prompt, menu and notification larger or smaller.',
+        description = 'Scales every Cortex menu, dialog, notification, radial menu, progress bar and interaction prompt, from 80% to 130%. Text, spacing and icons grow together. The HUD has its own size setting.',
     },
     {
         key = 'textSize', section = SECTION_INTERFACE, type = 'select', label = 'Text size',
-        description = 'Larger body text in menus, dialogs and notifications.',
+        description = 'Large makes body text about 14% bigger in Cortex menus, dialogs, notifications, the radial menu and on-screen text prompts. Panels and icons keep their size. Use Interface size to scale everything.',
         options = { { value = 'standard', label = 'Standard' }, { value = 'large', label = 'Large' } },
     },
     {
         key = 'dynamic_accent', section = SECTION_INTERFACE, type = 'color', label = 'Shared accent', custom = true,
-        description = 'The highlight colour for selected and active items in every Cortex interface. Pick one, or type a hex colour.',
+        description = 'The colour of selected rows, active controls, key caps and tags in every Cortex interface. Pick a swatch or type a hex colour. A colour too dark to read text on is lightened for you. Chat can pin its own.',
         options = {
             { value = '#8fcbbf', label = 'Mint' }, { value = '#9bbcd3', label = 'Blue' },
             { value = '#bea9de', label = 'Lavender' }, { value = '#d8ba82', label = 'Amber' },
@@ -268,11 +271,11 @@ local cortexFields = {
     {
         key = 'dynamic_opacity', section = SECTION_INTERFACE, type = 'slider', label = 'Surface opacity',
         min = 65, max = 100, step = 1, suffix = '%',
-        description = 'How solid menus and panels look over the game.',
+        description = 'How solid the backing of Cortex menus, dialogs and panels is, from 65% to 100%. Lower lets more of the game show through. HUD readouts have no backing and stay the same.',
     },
     {
         key = 'dynamic_motion', section = SECTION_INTERFACE, type = 'select', label = 'Motion',
-        description = 'Follow your system setting, keep animation to a minimum, or always animate.',
+        description = 'System follows the Windows animation setting. Reduced makes Cortex panels, prompts and notifications appear and move instantly, with no slides or fades. Full always animates, even when Windows asks for less motion.',
         options = {
             { value = 'system', label = 'System' }, { value = 'reduced', label = 'Reduced' },
             { value = 'full', label = 'Full' },
@@ -280,20 +283,20 @@ local cortexFields = {
     },
     {
         key = 'dynamic_layout', section = SECTION_INTERFACE, type = 'toggle', label = 'Avoid overlapping overlays',
-        description = 'Moves notifications and prompts aside so they do not cover chat, the HUD or each other.',
+        description = 'Notifications, interaction prompts, text prompts and the Rewind display step aside so they do not cover chat, the HUD, the minimap or each other. Off leaves each one where its script puts it, even if they overlap.',
     },
     {
         key = 'controlHints', section = SECTION_INTERFACE, type = 'toggle', label = 'Control hints',
-        description = 'Show key hints under menus and prompts. A hint that is the only instruction always stays.',
+        description = 'Shows the row of key hints under menus, the radial menu, Settings and progress bars. Off hides them for a cleaner screen. Interaction prompts and any hint that is the only way to know what to press always stay.',
     },
     {
         key = 'radialStyle', section = SECTION_INTERFACE, type = 'select', label = 'Radial menu style',
-        description = 'Wheel puts actions on a ring of icons. Fan lists them to the right of the pointer with their names.',
+        description = 'Wheel places actions on a ring of icons around the centre. Fan lists them as named rows fanned out to the right, and the row you point at shows its description. Both work with the mouse or the arrow keys.',
         options = { { value = 'wheel', label = 'Wheel' }, { value = 'fan', label = 'Fan' } },
     },
     {
         key = 'notifyPosition', section = SECTION_NOTIFICATIONS, type = 'select', label = 'Position',
-        description = 'Where notifications appear on screen.',
+        description = 'Where notifications stack: the middle, top or bottom of the screen, on the left, right or centre. A script that sends a notification to a set spot still puts it there.',
         options = {
             { value = 'right', label = 'Middle right' },
             { value = 'left', label = 'Middle left' },
@@ -307,7 +310,7 @@ local cortexFields = {
     },
     {
         key = 'notifyDuration', section = SECTION_NOTIFICATIONS, type = 'select', label = 'Display time',
-        description = 'How long notifications stay on screen before they leave.',
+        description = 'How long each notification stays before it leaves. Short cuts the time its script asked for to three quarters, Long makes it one and a half times. Notices that wait for you stay until you deal with them.',
         options = {
             { value = 'short', label = 'Short' }, { value = 'standard', label = 'Standard' },
             { value = 'long', label = 'Long' },
@@ -315,30 +318,30 @@ local cortexFields = {
     },
     {
         key = 'notifyLimit', section = SECTION_NOTIFICATIONS, type = 'select', label = 'Visible at once',
-        description = 'The most notifications shown at the same time.',
+        description = 'The most notifications on screen at once. When a new one arrives past the limit, the oldest leaves early. Notices that wait for you are held instead and counted as held at the top of the stack.',
         options = { { value = 3, label = '3' }, { value = 5, label = '5' }, { value = 8, label = '8' } },
     },
     {
         key = 'notifyQuiet', section = SECTION_NOTIFICATIONS, type = 'toggle', label = 'Quiet notifications',
-        description = 'Only warnings, errors and notices that wait for you appear. The rest go to recent notices, which the Look key shows.',
+        description = 'Only warnings, errors and notices that need you pop up. Everything else skips the screen and goes straight to recent notices, which you can read again with the Look key.',
     },
     {
         key = 'notifySound', section = SECTION_NOTIFICATIONS, type = 'toggle', label = 'Sound',
-        description = 'Play a sound when a notification arrives.',
+        description = 'Plays a short sound when a notification pops up. Only you hear it. Off silences every Cortex notification, including ones whose script picks its own sound.',
     },
     {
         key = 'notifySoundPreset', section = SECTION_NOTIFICATIONS, type = 'soundList', label = 'Sound preset',
-        description = 'The sound notifications use. Choosing one plays it.',
+        description = 'The sound for notifications that do not bring their own. Choosing one plays it so you can hear it first. A script that sets a specific sound keeps it.',
         options = catalogToFieldOptions(),
         showWhen = { notifySound = true },
     },
     {
         key = 'promptMarkers', section = SECTION_PROMPTS, type = 'toggle', label = 'Distant interaction markers',
-        description = 'Show a small marker where you can interact before you are close enough to use it.',
+        description = 'Shows a small marker over things you can interact with while you are still too far away to use them, so you can spot them from a distance. The full prompt takes its place once you are in range.',
     },
     {
         key = 'promptScale', section = SECTION_PROMPTS, type = 'select', label = 'Prompt size',
-        description = 'Size of interaction prompts and control hints, in the world and on screen.',
+        description = 'Size of interaction prompts in the world and key prompts on screen. Small is 88% and Large is 116% of Standard, on top of Interface size.',
         options = {
             { value = 'small', label = 'Small' }, { value = 'standard', label = 'Standard' },
             { value = 'large', label = 'Large' },
@@ -346,17 +349,41 @@ local cortexFields = {
     },
     {
         key = 'invertScroll', section = SECTION_PROMPTS, type = 'toggle', label = 'Invert list scroll',
-        description = 'Flip the mouse wheel direction when choosing between stacked prompts.',
+        description = 'When several prompts stack on one spot, the mouse wheel picks between them. On flips the direction, so scrolling down moves up the list.',
     },
     {
         key = 'showPercent', section = SECTION_PROGRESS, type = 'toggle', label = 'Show percentage',
-        description = 'Show how far along an action is next to progress bars and circles.',
+        description = 'Shows how far along an action is as a number, like 45%, next to progress bars and circles. Off leaves just the bar or circle filling up.',
+    },
+    {
+        key = 'progressPosition', section = SECTION_PROGRESS, type = 'select', label = 'Position',
+        description = 'Moves every progress bar and circle to the bottom, middle or top of the screen. Set by script uses the spot each script chose, or the bottom when it chose none.',
+        options = {
+            { value = 'auto', label = 'Set by script' }, { value = 'bottom', label = 'Bottom' },
+            { value = 'middle', label = 'Middle' }, { value = 'top', label = 'Top' },
+        },
+    },
+    {
+        key = 'progressStyle', section = SECTION_PROGRESS, type = 'select', label = 'Style',
+        description = 'Bar shows every action as a horizontal bar filling up, Circle as a ring filling up. Set by script uses whichever one each script chose.',
+        options = {
+            { value = 'auto', label = 'Set by script' }, { value = 'bar', label = 'Bar' },
+            { value = 'circle', label = 'Circle' },
+        },
+    },
+    {
+        key = 'progressSize', section = SECTION_PROGRESS, type = 'select', label = 'Size',
+        description = 'Scales every progress bar and circle. Small is 85% and Large is 120% of Standard, on top of Interface size.',
+        options = {
+            { value = 'small', label = 'Small' }, { value = 'standard', label = 'Standard' },
+            { value = 'large', label = 'Large' },
+        },
     },
     {
         key = 'volumetricLights', section = SECTION_GRAPHICS, type = 'toggle', label = 'Volumetric lights',
-        description = 'Flashlights and vehicle-mounted spotlights show a visible beam at night and indoors. '
-            .. 'Costs frame rate, and how much varies a lot between computers: it depends on your hardware, '
-            .. 'your graphics settings and how many lights are on screen. Try it and see.',
+        description = 'Flashlights, Arges vehicle spotlights and drone spotlights draw a visible beam of light at night and indoors. '
+            .. 'Only your screen changes. It costs frame rate, more with several lights in view, '
+            .. 'and how much depends on your PC, so try it and see.',
     },
 }
 
@@ -407,7 +434,11 @@ local NOTIFY_DURATION_SCALE = { short = 0.75, standard = 1.0, long = 1.5 }
 local PREF_KEYS = {
     uiScale = true, textSize = true, notifyDuration = true, notifyLimit = true, showPercent = true,
     promptMarkers = true, promptScale = true, controlHints = true, invertScroll = true, radialStyle = true,
+    progressPosition = true, progressStyle = true, progressSize = true,
 }
+local PROGRESS_POSITIONS = { bottom = true, middle = true, top = true }
+local PROGRESS_STYLES = { bar = true, circle = true }
+local PROGRESS_SIZES = { small = true, large = true }
 
 -- The retired "Dynamic UI" tab stored under its own registry prefix. Its four
 -- kept settings move to the Cortex namespace once; its per-resource
@@ -691,6 +722,7 @@ local function sanitizeModernField(field)
         or not boundedString(fieldType, 32, false)
         or (field.description ~= nil and not boundedString(field.description, 512, true))
         or (field.section ~= nil and not boundedString(field.section, 128, true))
+        or (field.category ~= nil and not boundedString(field.category, 32, false))
         or (field.advanced ~= nil and type(field.advanced) ~= 'boolean')
         or (field.custom ~= nil and type(field.custom) ~= 'boolean')
     then
@@ -703,6 +735,7 @@ local function sanitizeModernField(field)
         description = field.description,
         type = fieldType,
         section = field.section,
+        category = field.category and field.category:lower() or nil,
         advanced = field.advanced == true,
         custom = fieldType == 'color' and field.custom == true or nil,
     }
@@ -770,6 +803,7 @@ local function normalizeLegacyField(setting, section)
         description = setting.description,
         type = fieldType,
         section = section,
+        category = type(setting.category) == 'string' and #setting.category <= 32 and setting.category ~= '' and setting.category or nil,
         hidden = setting.hidden == true,
         advanced = setting.advanced,
         showWhen = setting.showWhen,
@@ -1408,6 +1442,9 @@ local function buildUiPrefs()
         controlHints = cortexSettings.controlHints ~= false,
         invertScroll = cortexSettings.invertScroll == true,
         radialStyle = cortexSettings.radialStyle == 'fan' and 'fan' or 'wheel',
+        progressPosition = PROGRESS_POSITIONS[cortexSettings.progressPosition] and cortexSettings.progressPosition or 'auto',
+        progressStyle = PROGRESS_STYLES[cortexSettings.progressStyle] and cortexSettings.progressStyle or 'auto',
+        progressSize = PROGRESS_SIZES[cortexSettings.progressSize] and cortexSettings.progressSize or 'standard',
     }
 end
 
@@ -1815,13 +1852,53 @@ function lib.getNotifySoundCatalog()
     return catalog
 end
 
-local HOSTED_FIELD_TYPES = { toggle = true, slider = true, select = true, color = true, soundList = true }
+local HOSTED_FIELD_TYPES = {
+    toggle = true, slider = true, select = true, color = true, soundList = true, text = true, input = true,
+}
+local HOSTED_ACTION_CLOSE_MS = 500
 
 local SETTINGS_HOSTS = {}
-for name in GetConvar('cortex_lib_settings_hosts', 'cortex-pause'):gmatch('[^%s,;]+') do SETTINGS_HOSTS[name] = true end
+local SETTINGS_HOST_ORDER = {}
+for name in GetConvar('cortex_lib_settings_hosts', 'cortex-pause'):gmatch('[^%s,;]+') do
+    if not SETTINGS_HOSTS[name] then SETTINGS_HOST_ORDER[#SETTINGS_HOST_ORDER + 1] = name end
+    SETTINGS_HOSTS[name] = true
+end
+
+local hostedAction = nil
 
 local function isSettingsHost(owner)
     return type(owner) == 'string' and owner ~= CURRENT_RESOURCE and SETTINGS_HOSTS[owner] == true
+end
+
+local function activeSettingsHost()
+    for index = 1, #SETTINGS_HOST_ORDER do
+        local name = SETTINGS_HOST_ORDER[index]
+        if name ~= CURRENT_RESOURCE and GetResourceState(name) == 'started' then return name end
+    end
+    return nil
+end
+
+local function openHostedSettings()
+    local host = activeSettingsHost()
+    if not host then return nil end
+    local called, opened = pcall(function() return exports[host]:openSettings() end)
+    if not called or type(opened) ~= 'boolean' then return nil end
+    return opened
+end
+
+local function isSettingsButton(tabId, fieldKey, action)
+    local fields = type(tabId) == 'string' and getTabState(tabId) or nil
+    local field = fields and findTabField(fields, fieldKey) or nil
+    if not field or field.type ~= 'buttons' then return false end
+    local actionType = type(action)
+    if actionType ~= 'string' and actionType ~= 'boolean'
+        and not (actionType == 'number' and isFiniteNumber(action)) then return false end
+    if not boundedString(tostring(action), 128, false) then return false end
+    for index = 1, #(field.buttons or {}) do
+        local buttonValue = field.buttons[index].value
+        if type(buttonValue) == actionType and buttonValue == action then return true end
+    end
+    return false
 end
 
 function lib.getSettingsSchema()
@@ -1842,6 +1919,17 @@ function lib.setHostedSetting(tabId, key, value)
     local ok, err = pcall(applyTabValues, tabId, { [key] = normalized })
     if not ok then return false, safeErrorText(err) end
     return true, values[key]
+end
+
+function lib.runHostedAction(tabId, key, action)
+    local host = GetInvokingResource and GetInvokingResource() or nil
+    if not isSettingsHost(host) then return false, 'not_allowed' end
+    if settingsOpen then return false, 'settings_open' end
+    if not safeObjectKey(tabId, 64) or not safeObjectKey(key, 128) then return false, 'invalid_key' end
+    if not isSettingsButton(tabId, key, action) then return false, 'invalid_action' end
+    hostedAction = { host = host, untilAt = GetGameTimer() + HOSTED_ACTION_CLOSE_MS }
+    TriggerEvent('cortex-lib:settingsAction', tabId, action, key, action)
+    return true
 end
 
 function lib.onSettingChange(key, callback)
@@ -1978,6 +2066,10 @@ lib._closeSettingsForPause = function(session)
 end
 
 function lib.openSettings()
+    if not isSettingsHost(GetInvokingResource and GetInvokingResource() or nil) then
+        local hosted = openHostedSettings()
+        if hosted ~= nil then return hosted end
+    end
     return openSettingsSurface('settings')
 end
 
@@ -1985,16 +2077,30 @@ function lib.openSettingsMenu()
     return lib.openSettings()
 end
 
+local function closeHostedSettingsAfterAction(owner)
+    local pending = hostedAction
+    if not pending or isSettingsHost(owner) or GetGameTimer() > pending.untilAt then return end
+    hostedAction = nil
+    SetTimeout(0, function()
+        if GetResourceState(pending.host) ~= 'started' then return end
+        pcall(function() exports[pending.host]:closeSettings() end)
+    end)
+end
+
 function lib.closeSettings()
     local wasOpen = settingsOpen
     local session = settingsSession
-    if wasOpen and settingsOwner ~= getInvokingOwner() then return false end
+    local owner = getInvokingOwner()
+    if wasOpen and settingsOwner ~= owner then return false end
 
     if wasOpen then
         rollbackPreviewValues()
         releaseSettingsFocus()
         SendNUIMessage({ action = 'settingsClose', data = { session = session } })
+        return
     end
+
+    closeHostedSettingsAfterAction(owner)
 end
 
 function lib.closeSettingsMenu()
@@ -2136,24 +2242,10 @@ RegisterNUICallback('settingsAction', function(data, cb)
 
     local tabId = data.tabId
     local fieldKey = data.key
-    local fields = getTabState(tabId)
-    local field = fields and findTabField(fields, fieldKey) or nil
     local action = data.value
     if action == nil then action = data.key end
-    local actionType = type(action)
-    local validAction = actionType == 'string' or actionType == 'boolean'
-        or (actionType == 'number' and isFiniteNumber(action))
-    local allowed = field and field.type == 'buttons' and validAction
-        and boundedString(tostring(action), 128, false)
-    if allowed then
-        allowed = false
-        for index = 1, #(field.buttons or {}) do
-            local buttonValue = field.buttons[index].value
-            if type(buttonValue) == actionType and buttonValue == action then allowed = true; break end
-        end
-    end
 
-    if not allowed then cb({ ok = false, error = 'invalid_action' }); return end
+    if not isSettingsButton(tabId, fieldKey, action) then cb({ ok = false, error = 'invalid_action' }); return end
 
     TriggerEvent('cortex-lib:settingsAction', tabId, action, fieldKey, data.value)
     cb({ ok = true })
@@ -2234,6 +2326,7 @@ exports('onSettingChange', lib.onSettingChange)
 exports('getNotifySoundCatalog', lib.getNotifySoundCatalog)
 exports('getSettingsSchema', lib.getSettingsSchema)
 exports('setHostedSetting', lib.setHostedSetting)
+exports('runHostedAction', lib.runHostedAction)
 
 RegisterCommand('cortexsettings', function()
     lib.openSettings()

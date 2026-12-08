@@ -21,6 +21,7 @@ local IsPedAPlayer = IsPedAPlayer
 local NetworkGetEntityIsNetworked = NetworkGetEntityIsNetworked
 local NetworkHasControlOfEntity = NetworkHasControlOfEntity
 local IsNuiFocused = IsNuiFocused
+local IsNuiFocusKeepingInput = IsNuiFocusKeepingInput
 
 local sqrt = math.sqrt
 local pcall = pcall
@@ -40,6 +41,8 @@ local modalState = {
     resource = nil,
     generation = 0,
     focused = false,
+    foreignFocus = false,
+    previousKeepInput = false,
 }
 local modalClosers = {}
 
@@ -112,10 +115,28 @@ local function vehicleHasPlayerOccupant(vehicle, localPlayerVehicle)
     return false
 end
 
-local function releaseNativeFocus()
+local function readNuiFocused()
+    local fn = IsNuiFocused or rawget(_G, 'IsNuiFocused')
+    if type(fn) ~= 'function' then return false end
+    local focused = fn()
+    return focused == true or focused == 1
+end
+
+local function readNuiKeepInput()
+    local fn = IsNuiFocusKeepingInput or rawget(_G, 'IsNuiFocusKeepingInput')
+    if type(fn) ~= 'function' then return false end
+    local keep = fn()
+    return keep == true or keep == 1
+end
+
+local function releaseNativeFocus(restoreForeignKeepInput, previousKeepInput)
     SetNuiFocus(false, false)
     if type(SetNuiFocusKeepInput) == 'function' then
-        SetNuiFocusKeepInput(false)
+        if restoreForeignKeepInput and previousKeepInput == true and readNuiFocused() then
+            SetNuiFocusKeepInput(true)
+        else
+            SetNuiFocusKeepInput(false)
+        end
     end
 end
 
@@ -132,17 +153,23 @@ local function notifyModalReleased(generation, reason)
     end
 end
 
-local function closeCurrentModal(reason)
+local function closeCurrentModal(reason, preserveForeignFocus)
     if not modalState.surface then return false end
 
     local previousSurface = modalState.surface
     local previousGeneration = modalState.generation
     local external = modalState.external
+    local foreignFocus = modalState.foreignFocus
+    local previousKeepInput = modalState.previousKeepInput
     modalState.external = nil
     modalState.surface = nil
     modalState.resource = nil
     modalState.focused = false
-    if not external then releaseNativeFocus() end
+    modalState.foreignFocus = false
+    modalState.previousKeepInput = false
+    if not external then
+        releaseNativeFocus(not preserveForeignFocus and foreignFocus, previousKeepInput)
+    end
 
     local closer = modalClosers[previousSurface]
     if external then modalClosers[previousSurface] = nil end
@@ -167,15 +194,25 @@ function lib._registerModalSurface(surface, closer)
     return true
 end
 
-function lib._acquireModal(surface, resourceName)
+function lib._acquireModal(surface, resourceName, allowForeignFocus)
     if not isBoundedString(surface, 64) then return nil end
-    if not modalState.surface and type(IsNuiFocused) == 'function' and IsNuiFocused() then return nil end
+    local foreignNow = not modalState.surface and readNuiFocused()
+    if not allowForeignFocus and foreignNow then
+        return nil
+    end
 
-    closeCurrentModal('replaced')
+    local inheritedForeign = modalState.surface ~= nil and modalState.foreignFocus == true
+    local inheritedKeepInput = inheritedForeign and modalState.previousKeepInput == true or false
+    local hasForeign = inheritedForeign or foreignNow
+    local savedKeepInput = inheritedForeign and inheritedKeepInput or (foreignNow and readNuiKeepInput() or false)
+
+    closeCurrentModal('replaced', true)
     modalState.generation = modalState.generation + 1
     modalState.surface = surface
     modalState.resource = resourceName or getInvokingOwner()
     modalState.focused = false
+    modalState.foreignFocus = hasForeign
+    modalState.previousKeepInput = savedKeepInput
     return modalState.generation
 end
 
@@ -205,10 +242,14 @@ function lib._releaseModal(surface, generation)
     end
 
     if modalState.external then return closeCurrentModal('released') end
+    local foreignFocus = modalState.foreignFocus
+    local previousKeepInput = modalState.previousKeepInput
     modalState.surface = nil
     modalState.resource = nil
     modalState.focused = false
-    releaseNativeFocus()
+    modalState.foreignFocus = false
+    modalState.previousKeepInput = false
+    releaseNativeFocus(foreignFocus, previousKeepInput)
     notifyModalReleased(generation, 'released')
     return true
 end
@@ -482,7 +523,7 @@ exports('openSettingsHandoff', function(onClose)
     local owner = getInvokingOwner()
     if owner == CURRENT_RESOURCE or not isExternalCallback(onClose) or modalState.surface
         or IsNuiFocused() then return false end
-    if not lib.openSettingsMenu() or modalState.surface ~= 'settings'
+    if not lib._openSettingsSurface('settings') or modalState.surface ~= 'settings'
         or modalState.resource ~= owner then return false end
     local token = modalState.generation
     modalReleaseObservers[token] = { owner=owner, callback=onClose }

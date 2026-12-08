@@ -28,6 +28,10 @@ LoadResourceFile = function(resource, path)
         return "return { marker = 'internal-local' }"
     end
 
+    if path == 'imports/actionContext/client.lua' then
+        return "lib._registerActionContextForOwner = function() return true end; return { marker = 'action-context' }"
+    end
+
     return nil
 end
 
@@ -37,5 +41,8 @@ local utility = loaded('localutility')
 assertEqual(utility.marker, 'internal-local', 'internal module should load normally')
 assertEqual(loaded('localutility'), utility, 'internal call syntax should return cached module')
 assertEqual(loadCounts['imports/localutility/client.lua'], 1, 'internal call syntax should load a module once')
+assertEqual(loaded.context, 'client', 'lib.context must stay client/server and never be shadowed by a module')
+assertEqual(loadCounts['imports/actionContext/client.lua'], 1, 'actionContext core module must load on init')
+assertEqual(type(rawget(loaded, '_registerActionContextForOwner')), 'function', 'actionContext bridge hook must exist on lib')
 
 print('internal loader cache spec: PASS')

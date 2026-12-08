@@ -91,7 +91,11 @@ local function probe(session)
     local rotation = coords(GetGameplayCamRot(2))
     if not cam or not rotation then return nil end
     local pitch, yaw = math.rad(rotation.x), math.rad(rotation.z)
-    local distance = session.maxDistance + 4
+    -- Include camera-to-ped distance so medium/far third-person cameras still reach
+    -- ground within `maxDistance` of the ped (`surface()` enforces `maxDistance` from ped).
+    local pedPos = coords(GetEntityCoords(session.ped))
+    local camOffset = pedPos and math.sqrt((cam.x - pedPos.x)^2 + (cam.y - pedPos.y)^2 + (cam.z - pedPos.z)^2) or 4.0
+    local distance = camOffset + session.maxDistance + 4.0
     local dx, dy, dz = -math.sin(yaw) * math.cos(pitch), math.cos(yaw) * math.cos(pitch), math.sin(pitch)
     return StartShapeTestLosProbe(cam.x, cam.y, cam.z, cam.x + dx * distance,
         cam.y + dy * distance, cam.z + dz * distance, 17, session.ped, 7)

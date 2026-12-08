@@ -3,6 +3,7 @@ local scriptPath = arg[1] or 'imports/menu/client.lua'
 local invoking = nil
 local callbacks, events, messages = {}, {}, {}
 local generation, activeSession = 0, nil
+local lastAllowForeignFocus = nil
 local focusSucceeds = true
 
 function GetCurrentResourceName() return 'cortex-lib' end
@@ -20,7 +21,8 @@ function SetNuiFocusKeepInput() end
 
 exports = function() end
 lib = {
-    _acquireModal = function()
+    _acquireModal = function(_, _, allowForeignFocus)
+        lastAllowForeignFocus = allowForeignFocus
         generation = generation + 1
         activeSession = generation
         return generation
@@ -244,5 +246,103 @@ for index = before + 1, #messages do
     if messages[index].action == 'menuNav' then nav = messages[index] end
 end
 assert(nav and nav.data.input == 'up' and nav.data.session == open.data.session, 'wheel up must navigate the open session')
+assert(lastAllowForeignFocus == true, 'showMenu must opt in to opening over foreign NUI focus')
+
+-- unregisterMenu / clearMenus: owner-scoped cleanup, open-session closing, and >32 capacity.
+focusSucceeds = true
+invoking = 'owner-a'
+local unregClosed = nil
+local unregSessionOpenDuringClose = nil
+assert(api.registerMenu({
+    id = 'temp-menu', title = 'Temporary', options = { { label = 'Item' } },
+    onClose = function(reason) unregClosed = reason; unregSessionOpenDuringClose = activeSession ~= nil end,
+}, function() end))
+assert(api.showMenu('temp-menu'))
+invoking = 'owner-b'
+assert(api.unregisterMenu('temp-menu') == false and api.getOpenMenu() == 'temp-menu',
+    'unrelated owner must not unregister another resource menu')
+invoking = 'owner-a'
+assert(api.unregisterMenu('temp-menu') == true and api.getOpenMenu() == nil and activeSession == nil,
+    'unregisterMenu must close an open menu and release focus')
+assert(unregClosed == 'unregistered' and unregSessionOpenDuringClose == false,
+    'unregisterMenu must release modal focus before invoking onClose')
+assert(api.unregisterMenu('temp-menu') == false, 'unregistering a missing menu must return false')
+
+invoking = 'owner-b'
+assert(api.registerMenu({ id = 'temp-menu', title = 'Reclaimed', options = { { label = 'Row' } } }),
+    'unregistered menu IDs must become available to other resources')
+assert(api.unregisterMenu('temp-menu') == true)
+
+invoking = 'owner-a'
+for index = 1, 40 do
+    assert(api.registerMenu({ id = 'bulk-' .. index, title = 'Bulk ' .. index, options = { { label = 'Row' } } }),
+        'menu registry must hold more than 32 menus')
+end
+invoking = 'owner-b'
+assert(api.registerMenu({ id = 'keep-b', title = 'Keep B', options = { { label = 'Row' } } }))
+invoking = 'owner-a'
+local cleared = api.clearMenus()
+assert(cleared >= 40, 'clearMenus must remove all menus owned by invoking resource')
+assert(api.showMenu('bulk-1') == false, 'cleared menus must no longer be openable')
+invoking = 'owner-b'
+assert(api.showMenu('keep-b') == true, 'clearMenus must not remove another resource menus')
+assert(api.hideMenu() == 'keep-b')
+assert(api.clearMenus() == 1)
+
+-- showMenu(id, startIndex) override and unregisterOnClose auto-cleanup.
+invoking = 'owner-a'
+assert(api.registerMenu({
+    id = 'start-override', title = 'Start Override', startIndex = 1,
+    options = { { label = 'One' }, { label = 'Two' }, { label = 'Three' } },
+}, function() end))
+local badStart, badStartErr = api.showMenu('start-override', 9)
+assert(badStart == false and badStartErr == 'invalid_start_index', 'showMenu must validate out-of-range startIndex overrides')
+assert(api.showMenu('start-override', 3) == true)
+assert(messages[#messages].data.startIndex == 3, 'showMenu must forward startIndex override to NUI')
+assert(api.hideMenu() == 'start-override')
+assert(api.showMenu('start-override') == true and messages[#messages].data.startIndex == 1,
+    'startIndex override must not permanently mutate registered startIndex')
+assert(api.unregisterMenu('start-override') == true)
+
+assert(select(2, api.registerMenu({
+    id = 'bad-ephemeral', title = 'Bad', unregisterOnClose = 'yes', options = { { label = 'Row' } },
+})) == 'invalid_unregister_on_close', 'unregisterOnClose must be boolean')
+
+local ephCloseReason = nil
+assert(api.registerMenu({
+    id = 'ephemeral-close', title = 'Ephemeral', unregisterOnClose = true,
+    options = { { label = 'Run' } },
+    onClose = function(reason) ephCloseReason = reason end,
+}, function() end))
+focusSucceeds = false
+assert(api.showMenu('ephemeral-close') == false, 'focus failure must still fail showMenu')
+focusSucceeds = true
+assert(api.showMenu('ephemeral-close') == true, 'focus_failed must not destroy an unregisterOnClose menu')
+open = messages[#messages]
+callbacks.cortex_menu_close({
+    id = 'ephemeral-close', session = open.data.session, revision = open.data.revision, keyPressed = 'Escape',
+}, function(value) response = value end)
+assert(response and response.ok == true and ephCloseReason == 'Escape')
+assert(api.showMenu('ephemeral-close') == false, 'unregisterOnClose menu must be removed after NUI close')
+
+assert(api.registerMenu({
+    id = 'ephemeral-submit', title = 'Ephemeral Submit', unregisterOnClose = true,
+    options = { { label = 'Pick' } },
+}, function() end))
+assert(api.showMenu('ephemeral-submit') == true)
+open = messages[#messages]
+callbacks.cortex_menu_submit({
+    id = 'ephemeral-submit', session = open.data.session, revision = open.data.revision, selected = 1,
+}, function(value) response = value end)
+assert(response and response.ok == true)
+assert(api.showMenu('ephemeral-submit') == false, 'unregisterOnClose menu must be removed after closing submit')
+
+assert(api.registerMenu({
+    id = 'ephemeral-hide', title = 'Ephemeral Hide', unregisterOnClose = true,
+    options = { { label = 'Row' } },
+}, function() end))
+assert(api.showMenu('ephemeral-hide') == true)
+assert(api.hideMenu(false) == 'ephemeral-hide')
+assert(api.showMenu('ephemeral-hide') == false, 'unregisterOnClose menu must be removed after programmatic hideMenu')
 
 print('menu lifecycle: PASS')

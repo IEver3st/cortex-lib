@@ -3,14 +3,19 @@ game 'gta5'
 
 name 'cortex-lib'
 author 'GSDMODS/CORTEX'
-version '4.1.0'
+version '4.2.0'
 cortex_placement_api '1'
 -- Consumers read this to skip registering their own key for Settings.
 cortex_settings_key '1'
 cortex_keys '1'
 description 'Shared UI and Lua utilities for FiveM resources'
 
-shared_script 'resource/init.lua'
+shared_scripts {
+    'resource/init.lua',
+    'oxbridge/shared.lua',
+    'deployables/config.lua',
+    'deployables/shared.lua',
+}
 
 client_scripts {
     'client/profile.lua',
@@ -25,6 +30,18 @@ client_scripts {
     'client/callout_renderer.lua',
     'things/client.lua',
     'keys/client.lua',
+    'oxbridge/hijack.lua',
+    'oxbridge/icons.lua',
+    'oxbridge/notify.lua',
+    'oxbridge/progress.lua',
+    'oxbridge/textui.lua',
+    'oxbridge/dialogs.lua',
+    'oxbridge/context.lua',
+    'oxbridge/menu.lua',
+    'oxbridge/radial.lua',
+    'oxbridge/skillcheck.lua',
+    'oxbridge/status.lua',
+    'deployables/client.lua',
     'client/debug_panel.lua',
     'client/debug_workbench.lua',
 }
@@ -33,6 +50,8 @@ server_scripts {
     'server/config.lua',
     'server/debug_workbench.lua',
     'things/server.lua',
+    'deployables/server.lua',
+    'oxbridge/server.lua',
     'server/version_check.lua',
 }
 
@@ -66,6 +85,8 @@ files {
     'ui/surfaces/text.js',
     'ui/surfaces/menu.css',
     'ui/surfaces/menu.js',
+    'ui/surfaces/ox-context.css',
+    'ui/surfaces/ox-context.js',
     'ui/surfaces/dialogs.css',
     'ui/surfaces/dialogs.js',
     'ui/surfaces/radial.css',
@@ -93,6 +114,7 @@ files {
     'imports/notices/client.lua',
     'imports/callback/client.lua',
     'imports/menu/client.lua',
+    'imports/actionContext/client.lua',
     'imports/radial/client.lua',
     'imports/zones/client.lua',
     'imports/points/client.lua',

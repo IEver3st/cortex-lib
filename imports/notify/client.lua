@@ -38,6 +38,7 @@ local activeProgress = nil
 local alertSession = nil
 local contextSession = nil
 local textUiOwner = nil
+local textUiText = nil
 local notificationOwners = {}
 local NOTIFY_LONGEST_LIFETIME_SCALE = 1.5
 local notificationSequence = 0
@@ -735,7 +736,7 @@ end
 local function isProgressActive() return activeProgress ~= nil end
 
 local function acquireModal(surface, owner)
-    if type(lib._acquireModal) == 'function' then return lib._acquireModal(surface, owner) end
+    if type(lib._acquireModal) == 'function' then return lib._acquireModal(surface, owner, true) end
     fallbackGeneration = fallbackGeneration + 1
     return fallbackGeneration
 end
@@ -780,6 +781,8 @@ local function settleContext(entry, result)
     return true
 end
 
+local VALID_DIALOG_SIZES = { xs = true, sm = true, md = true, lg = true, xl = true }
+
 local function normalizeDialogText(data)
     if type(data) ~= 'table' then return nil end
     local header = data.header == nil and '' or normalizeScalarText(data.header, 128, true)
@@ -812,11 +815,14 @@ local function normalizeDialogText(data)
     if not timeout or timeout < 1000 then return nil end
     local style = normalizeStyle(data.style)
     if style == false then return nil end
+    local size = VALID_DIALOG_SIZES[data.size] and data.size or nil
     return {
         header = header,
         content = content,
         centered = data.centered == true,
         cancel = data.cancel ~= false,
+        overflow = data.overflow == true,
+        size = size,
         labels = { confirm = confirm, cancel = cancel },
         timeout = timeout,
         style = style,
@@ -839,7 +845,8 @@ local function alertDialog(data)
 
     SendNUIMessage({ action = 'alertDialog', data = {
         header = normalized.header, content = normalized.content, centered = normalized.centered,
-        cancel = normalized.cancel, labels = normalized.labels, style = normalized.style, session = generation,
+        cancel = normalized.cancel, overflow = normalized.overflow, size = normalized.size,
+        labels = normalized.labels, style = normalized.style, session = generation,
     } })
     if not focusModal('alert', generation) then settleAlert(entry, 'cancel', 'focus'); return 'cancel', 'focus' end
 
@@ -848,6 +855,13 @@ local function alertDialog(data)
     end)
     local result = Citizen.Await(entry.promise)
     return result == 'confirm' and 'confirm' or 'cancel', entry.reason
+end
+
+local function closeAlertDialog(reason)
+    local entry = alertSession
+    if not entry or (entry.owner ~= getInvokingOwner() and getInvokingOwner() ~= CURRENT_RESOURCE) then return false end
+    local normalizedReason = type(reason) == 'string' and boundedString(reason, 64, false) and reason or 'closed'
+    return settleAlert(entry, 'cancel', normalizedReason)
 end
 
 RegisterNUICallback('alertDialogResult', function(data, cb)
@@ -871,7 +885,7 @@ local function showTextUI(text, opts)
     if not boundedString(text, 512, false) then return false end
     local position = opts.position or 'bottom-center'
     if not VALID_TEXT_POSITIONS[position] then return false end
-    if opts.icon ~= nil and not boundedString(opts.icon, 32, true) then return false end
+    if opts.icon ~= nil and not boundedString(opts.icon, 128, true) then return false end
 
     local style = normalizeStyle(opts.style)
     if style == false then return false end
@@ -879,6 +893,7 @@ local function showTextUI(text, opts)
     local owner = getInvokingOwner()
     if textUiOwner and textUiOwner ~= owner and owner ~= CURRENT_RESOURCE then return false, 'not_owner' end
     textUiOwner = owner
+    textUiText = text
     SendNUIMessage({ action = 'textUIShow', data = {
         text = text, position = position,
         icon = opts.icon,
@@ -891,14 +906,93 @@ end
 local function hideTextUI()
     if textUiOwner and textUiOwner ~= getInvokingOwner() and getInvokingOwner() ~= CURRENT_RESOURCE then return false end
     textUiOwner = nil
+    textUiText = nil
     SendNUIMessage({ action = 'textUIHide' })
     return true
 end
 
-local VALID_CONTEXT_TYPES = { checkbox = true, select = true, input = true, text = true }
+local function isTextUIOpen()
+    return textUiOwner ~= nil, textUiText
+end
+
+local MAX_CONTEXT_OPTIONS = 512
+local MAX_CONTEXT_TEXTAREA_LENGTH = 4096
+local MAX_CONTEXT_NUMBER = 1e9
+local MAX_CONTEXT_TIMESTAMP = 8.64e15
+local VALID_CONTEXT_TYPES = {
+    checkbox = true,
+    select = true,
+    input = true,
+    text = true,
+    textarea = true,
+    slider = true,
+    ['multi-select'] = true,
+    date = true,
+    ['date-range'] = true,
+    time = true,
+    color = true,
+}
 local VALID_CONTEXT_INPUT_TYPES = {
     text = true, number = true, email = true, password = true, search = true, url = true,
 }
+local VALID_COLOR_FORMATS = {
+    hex = true, hexa = true, rgb = true, rgba = true, hsl = true, hsla = true,
+}
+local VALID_TIME_FORMATS = {
+    ['12'] = true, ['24'] = true,
+}
+
+local function stringCharLength(value)
+    if utf8 and utf8.len then
+        local len = utf8.len(value)
+        if len then return len end
+    end
+    return #value
+end
+
+local function optionalContextNumber(value)
+    return value == nil or (isFiniteNumber(value) and math.abs(value) <= MAX_CONTEXT_NUMBER)
+end
+
+local function optionalContextInteger(value, minVal, maxVal)
+    return value == nil
+        or (isFiniteNumber(value) and math.floor(value) == value and value >= minVal and value <= maxVal)
+end
+
+local function optionalDateBound(value)
+    return value == nil
+        or boundedString(value, 64, false)
+        or (isFiniteNumber(value) and math.abs(value) <= MAX_CONTEXT_TIMESTAMP)
+end
+
+local function isValidColorValue(value)
+    if not boundedString(value, 64, false) then return false end
+    local trimmed = value:match('^%s*(.-)%s*$')
+    local hex = trimmed:match('^#([%x]+)$')
+    if hex and (#hex == 3 or #hex == 4 or #hex == 6 or #hex == 8) then return true end
+    if trimmed:match('^rgb%(%s*%d+%s*,%s*%d+%s*,%s*%d+%s*%)$') then return true end
+    if trimmed:match('^rgba%(%s*%d+%s*,%s*%d+%s*,%s*%d+%s*,%s*%d*%.?%d+%s*%)$') then return true end
+    if trimmed:match('^hsl%(%s*%d+%.?%d*%s*,%s*%d+%.?%d*%%%s*,%s*%d+%.?%d*%%%s*%)$') then return true end
+    if trimmed:match('^hsla%(%s*%d+%.?%d*%s*,%s*%d+%.?%d*%%%s*,%s*%d+%.?%d*%%%s*,%s*%d*%.?%d+%s*%)$') then return true end
+    return false
+end
+
+local function optionMatchesValue(options, value)
+    for index = 1, #options do
+        local option = options[index]
+        local optionValue
+        if type(option) == 'table' then optionValue = option.value else optionValue = option end
+        if type(optionValue) == type(value) and optionValue == value then return true end
+    end
+    return false
+end
+
+local function copyContextValue(value)
+    if type(value) ~= 'table' then return value end
+    local out = {}
+    for index = 1, #value do out[index] = value[index] end
+    return out
+end
 
 local function normalizeContextOption(option)
     if type(option) == 'table' then
@@ -922,32 +1016,80 @@ end
 local function contextValueAllowed(field, value)
     if field.type == 'checkbox' then return type(value) == 'boolean' end
     if field.type == 'select' then
-        for index = 1, #field.options do
-            local option = field.options[index]
-            local optionValue
-            if type(option) == 'table' then optionValue = option.value else optionValue = option end
-            if type(optionValue) == type(value) and optionValue == value then return true end
+        return optionMatchesValue(field.options, value)
+    end
+    if field.type == 'multi-select' then
+        if not isDenseArray(value, MAX_CONTEXT_OPTIONS) then return false end
+        if field.required and #value == 0 then return false end
+        if field.maxSelectedValues and #value > field.maxSelectedValues then return false end
+        local seen = {}
+        for index = 1, #value do
+            local item = value[index]
+            if not optionMatchesValue(field.options, item) then return false end
+            local token = type(item) .. ':' .. tostring(item)
+            if seen[token] then return false end
+            seen[token] = true
         end
-        return false
+        return true
+    end
+    if field.type == 'slider' then
+        if not isFiniteNumber(value) or math.abs(value) > MAX_CONTEXT_NUMBER then return false end
+        if field.min ~= nil and value < field.min then return false end
+        if field.max ~= nil and value > field.max then return false end
+        if field.min == nil and field.max == nil and (value < 0 or value > 100) then return false end
+        return true
+    end
+    if field.type == 'date' then
+        if isFiniteNumber(value) then return math.abs(value) <= MAX_CONTEXT_TIMESTAMP end
+        return boundedString(value, 64, not field.required)
+    end
+    if field.type == 'date-range' then
+        if not isDenseArray(value, 2) then return false end
+        if #value == 0 then return not field.required end
+        if #value ~= 2 then return false end
+        for index = 1, 2 do
+            local item = value[index]
+            local valid = (isFiniteNumber(item) and math.abs(item) <= MAX_CONTEXT_TIMESTAMP)
+                or boundedString(item, 64, false)
+            if not valid then return false end
+        end
+        return true
+    end
+    if field.type == 'time' then
+        if isFiniteNumber(value) then return math.abs(value) <= MAX_CONTEXT_TIMESTAMP end
+        return boundedString(value, 32, not field.required)
+    end
+    if field.type == 'color' then
+        if not boundedString(value, 64, not field.required) then return false end
+        if value == '' then return not field.required end
+        return isValidColorValue(value)
+    end
+    if field.type == 'textarea' then
+        if not boundedString(value, MAX_CONTEXT_TEXTAREA_LENGTH, true) or (field.required and value == '') then return false end
+        if value ~= '' then
+            local len = stringCharLength(value)
+            if field.minLength and len < field.minLength then return false end
+            if field.maxLength and len > field.maxLength then return false end
+        end
+        return true
     end
     if not boundedString(value, 512, true) or (field.required and value == '') then return false end
-    -- Declared number bounds are opt-in: only fields that set min/max/step are range-checked.
-    if field.inputType == 'number' and value ~= '' and (field.min or field.max or field.step) then
+    -- Declared number bounds are opt-in: only fields that set min/max/step/precision are range-checked.
+    if field.inputType == 'number' and value ~= '' and (field.min or field.max or field.step or field.precision ~= nil) then
         local number = tonumber(value)
         if not isFiniteNumber(number) then return false end
         if (field.min and number < field.min) or (field.max and number > field.max) then return false end
+    elseif field.inputType ~= 'number' and value ~= '' then
+        local len = stringCharLength(value)
+        if field.minLength and len < field.minLength then return false end
+        if field.maxLength and len > field.maxLength then return false end
     end
     return true
 end
 
-local MAX_CONTEXT_NUMBER = 1e9
-
-local function optionalContextNumber(value)
-    return value == nil or (isFiniteNumber(value) and math.abs(value) <= MAX_CONTEXT_NUMBER)
-end
-
 local function normalizeContext(data)
     if type(data) ~= 'table' or not boundedString(data.title or '', 128, true) then return nil end
+    if data.allowCancel ~= nil and type(data.allowCancel) ~= 'boolean' then return nil end
     local fields = data.fields or {}
     if not isDenseArray(fields, MAX_CONTEXT_FIELDS) then return nil end
 
@@ -957,6 +1099,20 @@ local function normalizeContext(data)
         local field = fields[index]
         local name = type(field) == 'table' and (field.name or field.key) or nil
         local fieldType = type(field) == 'table' and (field.type or 'input') or nil
+        local isDateField = fieldType == 'date' or fieldType == 'date-range'
+        local boundsValid
+        if isDateField then
+            boundsValid = optionalDateBound(field.min) and optionalDateBound(field.max)
+        else
+            boundsValid = optionalContextNumber(field.min)
+                and optionalContextNumber(field.max)
+                and not (field.min ~= nil and field.max ~= nil and field.min > field.max)
+        end
+        local formatValid = field.format == nil
+            or (boundedString(field.format, 32, false)
+                and (fieldType ~= 'color' or VALID_COLOR_FORMATS[field.format])
+                and (fieldType ~= 'time' or VALID_TIME_FORMATS[field.format]))
+
         if type(field) ~= 'table'
             or not safeObjectKey(name, 96)
             or byName[name]
@@ -964,15 +1120,25 @@ local function normalizeContext(data)
             or not boundedString(field.label or name, 128, false)
             or (field.description ~= nil and not boundedString(field.description, 512, true))
             or (field.placeholder ~= nil and not boundedString(field.placeholder, 256, true))
-            or (field.icon ~= nil and not boundedString(field.icon, 32, true))
+            or (field.icon ~= nil and not boundedString(field.icon, 64, true))
             or (field.required ~= nil and type(field.required) ~= 'boolean')
+            or (field.disabled ~= nil and type(field.disabled) ~= 'boolean')
+            or (field.autosize ~= nil and type(field.autosize) ~= 'boolean')
+            or (field.searchable ~= nil and type(field.searchable) ~= 'boolean')
+            or (field.clearable ~= nil and type(field.clearable) ~= 'boolean')
+            or (field.returnString ~= nil and type(field.returnString) ~= 'boolean')
+            or (field.defaultToday ~= nil and type(field.defaultToday) ~= 'boolean')
             or (field.inputType ~= nil and not VALID_CONTEXT_INPUT_TYPES[field.inputType])
-            or (field.options ~= nil and not isDenseArray(field.options, 64))
-            or not optionalContextNumber(field.min)
-            or not optionalContextNumber(field.max)
+            or (field.options ~= nil and not isDenseArray(field.options, MAX_CONTEXT_OPTIONS))
+            or not boundsValid
             or not optionalContextNumber(field.step)
             or (field.step ~= nil and field.step <= 0)
-            or (field.min ~= nil and field.max ~= nil and field.min > field.max)
+            or not optionalContextInteger(field.minLength, 0, MAX_CONTEXT_TEXTAREA_LENGTH)
+            or not optionalContextInteger(field.maxLength, 1, MAX_CONTEXT_TEXTAREA_LENGTH)
+            or (field.minLength ~= nil and field.maxLength ~= nil and field.minLength > field.maxLength)
+            or not optionalContextInteger(field.precision, 0, 6)
+            or not optionalContextInteger(field.maxSelectedValues, 1, MAX_CONTEXT_OPTIONS)
+            or not formatValid
         then
             return nil
         end
@@ -991,11 +1157,22 @@ local function normalizeContext(data)
             placeholder = field.placeholder,
             inputType = field.inputType,
             required = field.required == true,
+            disabled = field.disabled == true or nil,
             icon = field.icon,
             options = options,
             min = field.min,
             max = field.max,
             step = field.step,
+            minLength = field.minLength,
+            maxLength = field.maxLength,
+            precision = field.precision,
+            autosize = field.autosize == true or nil,
+            searchable = field.searchable == true or nil,
+            clearable = field.clearable == true or nil,
+            maxSelectedValues = field.maxSelectedValues,
+            format = field.format,
+            returnString = field.returnString == true or nil,
+            defaultToday = field.defaultToday == true or nil,
         }
         normalizedFields[index] = normalized
         byName[name] = normalized
@@ -1007,7 +1184,7 @@ local function normalizeContext(data)
         valueCount = valueCount + 1
         local field = byName[key]
         if valueCount > MAX_CONTEXT_FIELDS or not field or not contextValueAllowed(field, value) then return nil end
-        values[key] = value
+        values[key] = copyContextValue(value)
     end
 
     local labels = type(data.labels) == 'table' and data.labels or {}
@@ -1018,8 +1195,16 @@ local function normalizeContext(data)
         return nil
     end
 
-    return { title = data.title or '', fields = normalizedFields, values = values,
-        labels = { confirm = confirm, cancel = cancel }, timeout = timeout }
+    local size = VALID_DIALOG_SIZES[data.size] and data.size or nil
+    return {
+        title = data.title or '',
+        fields = normalizedFields,
+        values = values,
+        labels = { confirm = confirm, cancel = cancel },
+        timeout = timeout,
+        allowCancel = data.allowCancel ~= false,
+        size = size,
+    }
 end
 
 local function contextMenu(data)
@@ -1032,13 +1217,15 @@ local function contextMenu(data)
     if not generation then return nil end
     local entry = {
         owner = owner, generation = generation, promise = promise.new(),
-        fields = normalized.fields, settled = false,
+        fields = normalized.fields, initialValues = normalized.values,
+        allowCancel = normalized.allowCancel, settled = false,
     }
     contextSession = entry
 
     SendNUIMessage({ action = 'contextMenu', data = {
         title = normalized.title, fields = normalized.fields, values = normalized.values,
-        labels = normalized.labels, session = generation,
+        labels = normalized.labels, allowCancel = normalized.allowCancel, size = normalized.size,
+        session = generation,
     } })
     if not focusModal('context', generation) then settleContext(entry, nil); return nil end
 
@@ -1068,13 +1255,21 @@ local function validateContextResult(entry, values)
             if entry.fields[index].name == key then field = entry.fields[index]; break end
         end
         if not field then return nil end
-        if not contextValueAllowed(field, value) then return nil end
-        result[key] = value
+        if not field.disabled then
+            if not contextValueAllowed(field, value) then return nil end
+            result[key] = copyContextValue(value)
+        end
     end
 
     for index = 1, #entry.fields do
         local field = entry.fields[index]
-        if field.required and result[field.name] == nil then return nil end
+        if field.disabled then
+            if entry.initialValues and entry.initialValues[field.name] ~= nil then
+                result[field.name] = copyContextValue(entry.initialValues[field.name])
+            end
+        elseif field.required and result[field.name] == nil then
+            return nil
+        end
     end
     return result
 end
@@ -1090,6 +1285,9 @@ RegisterNUICallback('contextMenuResult', function(data, cb)
         if not values then cb({ ok = false, error = 'invalid_values' }); return end
         settleContext(entry, values)
     elseif data.result == 'cancel' then
+        if entry.allowCancel == false then
+            cb({ ok = false, error = 'cancel_not_allowed' }); return
+        end
         settleContext(entry, nil)
     else
         cb({ ok = false, error = 'invalid_result' }); return
@@ -1136,6 +1334,7 @@ AddEventHandler('onResourceStop', function(resourceName)
     end
     if textUiOwner == resourceName or resourceName == CURRENT_RESOURCE then
         textUiOwner = nil
+        textUiText = nil
         SendNUIMessage({ action = 'textUIHide' })
     end
 end)
@@ -1149,10 +1348,12 @@ exports('progress', progress)
 exports('cancelProgress', cancelProgress)
 exports('isProgressActive', isProgressActive)
 exports('alertDialog', alertDialog)
+exports('closeAlertDialog', closeAlertDialog)
 exports('contextMenu', contextMenu)
 exports('hideContextMenu', hideContextMenu)
 exports('showTextUI', showTextUI)
 exports('hideTextUI', hideTextUI)
+exports('isTextUIOpen', isTextUIOpen)
 exports('notifySuccess', notifySuccess)
 exports('notifyError', notifyError)
 exports('notifyWarning', notifyWarning)
@@ -1174,10 +1375,12 @@ lib.progress = progress
 lib.cancelProgress = cancelProgress
 lib.isProgressActive = isProgressActive
 lib.alertDialog = alertDialog
+lib.closeAlertDialog = closeAlertDialog
 lib.contextMenu = contextMenu
 lib.hideContextMenu = hideContextMenu
 lib.showTextUI = showTextUI
 lib.hideTextUI = hideTextUI
+lib.isTextUIOpen = isTextUIOpen
 lib.requestAnimDict = requestAnimDict
 lib.requestModel = requestModel
 

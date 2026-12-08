@@ -36,7 +36,7 @@ the closing click until release. Nothing runs on startup.
 
 | Category | Scenarios |
 | --- | --- |
-| Notifications | Single event, four status types, long text, persistent/update, plain/icon-free; six placements, four message samples and 1–15 second duration |
+| Notifications | Single event, four status types, long text, persistent/update, plain/icon-free; eight placements, four message samples and 1–15 second duration |
 | Progress | Linear, circular, non-cancelable |
 | Prompts | Floating/backed Text UI, compound key hints, local debug telemetry |
 | Menus | List controls, long scrolling list, standard/paginated/compact radial |

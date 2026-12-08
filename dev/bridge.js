@@ -74,7 +74,7 @@
         const prefs = {};
         if (Number.isFinite(values.uiScale)) prefs.scale = Math.round(values.uiScale) / 100;
         if (values.notifyDuration in durationScale) prefs.notifyDuration = durationScale[values.notifyDuration];
-        for (const key of ['textSize', 'notifyLimit', 'showPercent', 'promptMarkers', 'promptScale', 'controlHints', 'invertScroll']) {
+        for (const key of ['textSize', 'notifyLimit', 'showPercent', 'promptMarkers', 'promptScale', 'controlHints', 'invertScroll', 'progressPosition', 'progressStyle', 'progressSize']) {
             if (Object.hasOwn(values, key)) prefs[key] = values[key];
         }
         scheduleEmit('cortex:prefs', { prefs });

@@ -3,6 +3,8 @@ local scriptPath = arg[1] or 'client/utils.lua'
 local invoking = nil
 local callbacks, events, messages = {}, {}, {}
 local focusState = false
+local foreignFocus = false
+local keepInputState = false
 local exists = { [1] = true, [2] = true, [10] = true, [11] = true, [12] = true }
 local deleted = {}
 
@@ -27,8 +29,9 @@ function NetworkGetEntityIsNetworked() return false end
 function NetworkHasControlOfEntity() return true end
 function SendNUIMessage(message) messages[#messages + 1] = message end
 function SetNuiFocus(focus) focusState = focus == true end
-function SetNuiFocusKeepInput() end
-function IsNuiFocused() return false end
+function SetNuiFocusKeepInput(keep) keepInputState = keep == true end
+function IsNuiFocused() return focusState or foreignFocus end
+function IsNuiFocusKeepingInput() return keepInputState end
 function RegisterNUICallback(name, callback) callbacks[name] = callback end
 function AddEventHandler(name, callback) events[name] = callback end
 function GetGameplayCamRot() return { x = 0, y = 0, z = 0 } end
@@ -61,6 +64,29 @@ assert(ok == false and #messages == before, 'clipboard must reject oversized val
 assert(api.copyToClipboard(42) == true and messages[#messages].data.text == '42', 'clipboard must accept bounded numbers')
 
 invoking = 'owner-a'
+foreignFocus = true
+keepInputState = true
+assert(api._acquireModal('pause', 'owner-a') == nil,
+    'default modal acquisition must keep refusing when a foreign resource holds NUI focus')
+local allowedGen = api._acquireModal('menu', 'owner-a', true)
+assert(type(allowedGen) == 'number' and allowedGen > 0,
+    'explicit allowForeignFocus modal acquisition must succeed when a foreign resource holds NUI focus')
+assert(api._focusModal('menu', allowedGen, false) == true and focusState == true and keepInputState == false,
+    'focusModal must focus the acquired session and apply its keepInput setting')
+-- Replacing with another Cortex modal must preserve the original foreign keepInput across handoff.
+local replacedGen = api._acquireModal('alert', 'owner-a', true)
+assert(type(replacedGen) == 'number' and replacedGen > allowedGen)
+assert(api._focusModal('alert', replacedGen, false) == true and keepInputState == false)
+assert(api._releaseModal('alert', replacedGen) == true and focusState == false and keepInputState == true,
+    'releasing over a still-focused foreign UI must restore its previous keepInput state')
+
+-- If the foreign UI closed before cortex-lib released, keepInput must NOT stay stuck true.
+local secondGen = api._acquireModal('menu', 'owner-a', true)
+assert(api._focusModal('menu', secondGen, false) == true)
+foreignFocus = false
+assert(api._releaseModal('menu', secondGen) == true and focusState == false and keepInputState == false,
+    'releasing after the foreign UI already closed must clear keepInput')
+
 events.onResourceStop('owner-a')
 
 print('shared lifecycle utilities: PASS')

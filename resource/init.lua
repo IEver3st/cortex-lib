@@ -219,6 +219,7 @@ local coreModules = {
     'notices',
     'notify',
     'menu',
+    'actionContext',
     'radial',
     'callback',
     'help',

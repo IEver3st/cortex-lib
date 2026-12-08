@@ -66,7 +66,8 @@ end
 | Call | Meaning |
 | --- | --- |
 | `cancelable(id, fn)` / `cancelable(id, false)` | `fn()` returns `false` when stale. It must be idempotent and must not yield. |
-| `ask(id, { label, decline, seconds = 20 }, fn)` / `endAsk(id)` | `fn(accepted)` gets `true` or `false`. The same id replaces. |
+| `ask(id, { label, decline, seconds = 20, prompt = true }, fn)` / `endAsk(id)` | `fn(accepted)` gets `true` or `false`. The same id replaces. |
+| `askActive(id)` | True while this resource's ask `id` is the newest one, the one the Answer key answers. |
 | `isAsking()` | True while an ask is open and for 300 ms after. |
 | `addAction(id, { label, icon, where, order, items }, fn)` / `removeAction(id)` | `fn(itemId)`; `items` become a submenu. |
 | `onPoint(id, { tap, hold, where, priority }, fn)` / `onPoint(id, false)` | `fn('tap' | 'holdStart' | 'holdEnd')`. Unregistering mid-hold sends `holdEnd`. |
@@ -78,6 +79,27 @@ owner registered is removed when it stops.
 
 A cancel callback that yields is a bug: the host waits 100 ms for its answer,
 then counts it as handled and prints a warning naming the resource.
+
+### Drawing an ask on the thing itself
+
+An ask normally shows its key and label in the prompt list at the bottom right.
+A resource that already has the thing on screen (a reward coin, a card, a seat
+marker) can pass `prompt = false` and draw the key there instead:
+
+```lua
+keys.ask('claim', { label = 'Claim', seconds = 15, prompt = false }, function(accepted)
+    if accepted then claim() end
+end)
+local key = keys.label('answer')
+```
+
+cortex-lib still owns the key, the timeout and the answer; only the answer row
+is left out. Draw `keys.label('answer')` with your verb, show it only while
+`keys.askActive(id)` is true (a newer ask from another resource takes the key),
+and remove it when the ask ends. A `decline` on the ask still shows `X Decline`
+in the prompt list as usual. An ask without a row does not take part in prompt
+key arbitration, so do not use it where another prompt on the same key can be
+on screen.
 
 ## Other mappings
 
