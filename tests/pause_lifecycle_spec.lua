@@ -31,7 +31,7 @@ function RemoveTimecycleModifier(name) assert(name == 'cortex-lib_pause_blur'); 
 function GetExtraTimecycleModifierIndex() return extraModifier end
 function SetExtraTimecycleModifier(name) assert(name == 'cortex-lib_pause_blur'); extraModifier = 42 end
 function ClearExtraTimecycleModifier() extraModifier = -1 end
-local kvp, stopped, inputReleased, inputPressed, executed = {}, {}, {}, {}, {}
+local kvp, stopped, inputReleased, inputPressed, executed = {}, { ['cortex-pause'] = true }, {}, {}, {}
 local currentOwner, nativeActive, keyboard, now = nil, false, true, 0
 local focused, nativeMenu, waypoint, state = false, nil, nil, nil
 local onscreenKeyboard, warningActive, inputGroup = -1, false, 0
@@ -191,8 +191,13 @@ local function timeout(delay)
     end
     error('missing timeout ' .. delay)
 end
+local function startResource(resource)
+    stopped[resource] = nil
+    for _, handler in ipairs(events.onClientResourceStart or {}) do handler(resource) end
+end
 local function stop(resource)
     stopped[resource] = true
+    for _, handler in ipairs(events.onClientResourceStop or {}) do handler(resource) end
     for _, handler in ipairs(events.onResourceStop or {}) do handler(resource) end
 end
 local function open()
@@ -520,7 +525,25 @@ inputPressed[200] = true; tick()
 inputReleased[200] = true; tick()
 assert(suppressed == before and not public.isPauseMenuOpen(), 'CEF recovery window leaves real pause gestures to GTA')
 
+-- When cortex-pause is running, cortex-lib yields native Escape/P capture
+-- even if cortex_pause_replace_native is enabled, and resumes if it stops.
 now = now + 31000
+startResource('cortex-pause')
+assert(tick() == 250, 'cortex-lib sleeps idle while cortex-pause owns Escape/P')
+before = suppressed
+inputPressed[200] = true; tick()
+inputReleased[200] = true; tick()
+assert(suppressed == before and not public.isPauseMenuOpen(), 'cortex-lib must not hijack Escape from cortex-pause')
+stop('cortex-pause')
+assert(tick() == 0, 'cortex-lib resumes quick menu polling after cortex-pause stops')
+now = now + 300
+inputPressed[200] = true; tick()
+inputReleased[200] = true; tick()
+assert(public.isPauseMenuOpen(), 'cortex-lib quick menu works again once cortex-pause stops')
+assert(call('settingsReady', { session = modal.generation }).ok)
+assert(public.closePauseMenu())
+
+now = now + 300
 session = open()
 assert(call('pauseNative', { session = session, target = 'settings' }).ok)
 nativeActive = true

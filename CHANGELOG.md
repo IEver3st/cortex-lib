@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.5.0 (2026-12-09)
+
+### Changed
+- Notifications (ui/surfaces/notify.css, ui/surfaces/notify.js, ui/surfaces/skins.css): notifications now size to their content up to 360u with tighter screen edge offsets, omit duplicate lead text when the notification title matches the sender label, and refine icon and duration alignment across presentation skins.
+
+### Fixed
+- Pause menu coexistence (client/pause.lua): cortex-lib's optional built-in quick pause menu now automatically yields native Escape/P interception whenever cortex-pause is running (even if cortex_pause_replace_native 1 is set in server.cfg) and resumes cleanly if cortex-pause stops.
+
 ## 4.4.0 (2026-12-08)
 
 ### Added

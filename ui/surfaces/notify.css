@@ -6,8 +6,8 @@
    ============================================================================ */
 
 .notify-anchor {
-    --notify-edge-x: calc(var(--cx-safezone-x, 0px) + 40 * var(--u));
-    --notify-edge-y: calc(var(--cx-safezone-y, 0px) + 40 * var(--u));
+    --notify-edge-x: calc(var(--cx-safezone-x, 0px) + 14 * var(--u));
+    --notify-edge-y: calc(var(--cx-safezone-y, 0px) + 20 * var(--u));
     position: fixed;
     inset: 0;
     z-index: 9999;
@@ -24,22 +24,23 @@
     z-index: 9999;
     display: flex;
     flex-direction: column;
-    gap: calc(16 * var(--u));
-    width: min(calc(380 * var(--u)), calc(100vw - 2 * var(--notify-edge-x)));
+    gap: calc(14 * var(--u));
+    width: fit-content;
+    max-width: min(calc(360 * var(--u)), calc(100vw - 2 * var(--notify-edge-x)));
     pointer-events: none;
     color: var(--paper);
     font-family: var(--body);
 }
 
 #notify-container.right, #notify-container.left { position: relative; flex: none; }
-#notify-container.right { align-self: flex-end; }
-#notify-container.left { align-self: flex-start; }
-#notify-container.top-right { top: var(--notify-edge-y); right: var(--notify-edge-x); }
-#notify-container.top-left { top: var(--notify-edge-y); left: var(--notify-edge-x); }
-#notify-container.top { top: var(--notify-edge-y); left: 50%; transform: translateX(-50%); }
-#notify-container.bottom-right { bottom: var(--notify-edge-y); right: var(--notify-edge-x); flex-direction: column-reverse; }
-#notify-container.bottom-left { bottom: var(--notify-edge-y); left: var(--notify-edge-x); flex-direction: column-reverse; }
-#notify-container.bottom { bottom: var(--notify-edge-y); left: 50%; transform: translateX(-50%); flex-direction: column-reverse; }
+#notify-container.right { align-self: flex-end; align-items: flex-end; }
+#notify-container.left { align-self: flex-start; align-items: flex-start; }
+#notify-container.top-right { top: var(--notify-edge-y); right: var(--notify-edge-x); align-items: flex-end; }
+#notify-container.top-left { top: var(--notify-edge-y); left: var(--notify-edge-x); align-items: flex-start; }
+#notify-container.top { top: var(--notify-edge-y); left: 50%; transform: translateX(-50%); align-items: center; }
+#notify-container.bottom-right { bottom: var(--notify-edge-y); right: var(--notify-edge-x); flex-direction: column-reverse; align-items: flex-end; }
+#notify-container.bottom-left { bottom: var(--notify-edge-y); left: var(--notify-edge-x); flex-direction: column-reverse; align-items: flex-start; }
+#notify-container.bottom { bottom: var(--notify-edge-y); left: 50%; transform: translateX(-50%); flex-direction: column-reverse; align-items: center; }
 
 .notify {
     --notify-tone: var(--info);
@@ -47,9 +48,10 @@
     position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: calc(12 * var(--u));
+    column-gap: calc(11 * var(--u));
     align-items: start;
-    width: 100%;
+    width: fit-content;
+    max-width: 100%;
     min-width: 0;
     padding: 0;
     background: transparent;
@@ -64,6 +66,42 @@
 .notify.has-glyph { grid-template-columns: var(--notify-coin) minmax(0, 1fr) auto; }
 .notify.exiting { animation: notifyDismiss var(--t-fast, 160ms) ease-in forwards; }
 
+/* Right-edge notices hug the screen wall: text right-aligned beside the coin on the wall edge. */
+:is(#notify-container.right, #notify-container.top-right, #notify-container.bottom-right) .notify {
+    grid-template-columns: auto minmax(0, 1fr);
+}
+:is(#notify-container.right, #notify-container.top-right, #notify-container.bottom-right) .notify.has-glyph {
+    grid-template-columns: auto minmax(0, 1fr) var(--notify-coin);
+}
+:is(#notify-container.right, #notify-container.top-right, #notify-container.bottom-right) .notify-close {
+    grid-column: 1;
+    grid-row: 1;
+    margin: calc(-2 * var(--u)) 0 0 calc(-2 * var(--u));
+}
+:is(#notify-container.right, #notify-container.top-right, #notify-container.bottom-right) .notify-content {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: right;
+}
+:is(#notify-container.right, #notify-container.top-right, #notify-container.bottom-right) .notify-coin {
+    grid-column: 3;
+    grid-row: 1;
+}
+:is(#notify-container.right, #notify-container.top-right, #notify-container.bottom-right) .notify-duration {
+    margin-left: auto;
+}
+:is(#notify-container.right, #notify-container.top-right, #notify-container.bottom-right) .notify-duration-fill {
+    transform-origin: right center;
+}
+:is(#notify-container.right, #notify-container.top-right, #notify-container.bottom-right) .notify-log {
+    align-items: flex-end;
+}
+:is(#notify-container.right, #notify-container.top-right, #notify-container.bottom-right) .notify-overflow {
+    align-self: flex-end;
+    padding-left: 0;
+    padding-right: calc(4 * var(--u));
+}
+
 .notify.success { --notify-tone: var(--success); }
 .notify.error { --notify-tone: var(--error); }
 .notify.warning { --notify-tone: var(--warning); }
@@ -75,7 +113,7 @@
     place-items: center;
     width: var(--notify-coin);
     height: var(--notify-coin);
-    margin-top: calc(-3 * var(--u));
+    margin-top: calc(1 * var(--u));
     border-radius: 50%;
     background: rgba(15, 16, 18, 0.84);
     color: var(--notify-tone);
@@ -201,7 +239,7 @@ html[data-cx-settling] .notify-log:not(.exiting) { visibility: hidden; animation
     display: block;
     width: calc(72 * var(--u));
     height: calc(4 * var(--u));
-    margin-top: calc(10 * var(--u));
+    margin-top: calc(8 * var(--u));
     overflow: hidden;
     border-radius: calc(1 * var(--u));
     background: var(--rule);

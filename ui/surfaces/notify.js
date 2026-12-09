@@ -322,9 +322,11 @@ function senderStyle(sender) {
 
 function resolveNoticeCopy(type, title, description, sender) {
     if (!sender) return { ...resolveNotificationHeading(type, title, description), lead: '' };
+    const rawTitle = typeof title === 'string' ? title.trim() : '';
+    const sameAsSender = rawTitle !== '' && rawTitle.toLowerCase() === sender.label.trim().toLowerCase();
     return {
         title: sender.label,
-        lead: typeof title === 'string' ? title : '',
+        lead: sameAsSender ? '' : rawTitle,
         description: typeof description === 'string' ? description : '',
         headline: false
     };

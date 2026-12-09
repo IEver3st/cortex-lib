@@ -81,9 +81,13 @@ local _IsControlJustReleased = IsControlJustReleased
 local _DisableFrontendThisFrame = DisableFrontendThisFrame
 local _GetGameTimer = GetGameTimer
 
+local EXTERNAL_PAUSE = 'cortex-pause'
+local externalPauseState = GetResourceState(EXTERNAL_PAUSE)
+local externalPause = externalPauseState == 'started' or externalPauseState == 'starting'
 local hasConvarListener = type(AddConvarChangeListener) == 'function'
 local quickMenuValue, quickMenuReads = false, 0
 local function quickMenuEnabled()
+    if externalPause then return false end
     if quickMenuReads <= 0 then
         quickMenuValue = GetConvarInt('cortex_pause_replace_native', 0) == 1
         quickMenuReads = hasConvarListener and math.huge or 8
@@ -95,6 +99,12 @@ end
 if hasConvarListener then
     AddConvarChangeListener('cortex_pause_replace_native', function() quickMenuReads = 0 end)
 end
+AddEventHandler('onClientResourceStart', function(resource)
+    if resource == EXTERNAL_PAUSE then externalPause = true end
+end)
+AddEventHandler('onClientResourceStop', function(resource)
+    if resource == EXTERNAL_PAUSE then externalPause = false end
+end)
 local title = GetConvar('cortex_pause_title', 'CORTEX'):sub(1, 48)
 local MAX_PAGES, MAX_LOCATIONS = 24, 256
 local pauseControls = { { 0, 199 }, { 0, 200 }, { 2, 199 }, { 2, 200 } }
@@ -445,6 +455,7 @@ AddEventHandler('onResourceStop', function(resource)
         publishState()
         return
     end
+    if resource == EXTERNAL_PAUSE then externalPause = false end
     for key, entry in pairs(pages) do if entry.owner == resource then pages[key] = nil end end
     for key, entry in pairs(locations) do if entry.owner == resource then locations[key] = nil end end
     refresh()
