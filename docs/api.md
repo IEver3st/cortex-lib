@@ -270,6 +270,34 @@ Server:
 | `onLoaded(handler)`, `onUnloaded(handler)` | `handler(source)` for every character that loads, including the ones already in; `handler(source, 'logout' or 'drop')` |
 | `raw(source)` | The framework's own player object, for what the layer does not cover |
 
+Added in framework v2 (cortex-lib 4.6.0, `lib.framework.version == 2`, also the global `CortexFramework`):
+
+| Function | Returns |
+| --- | --- |
+| `setMeta(source, key, value)` | `true` when written |
+| `exists(characterId)`, `nameOf(characterId)` | Whether the character exists, online or not; its name (cached 10 minutes), `'Unknown'` when missing |
+| `searchCharacters(query, limit?)` | Up to 50 `{ id, name }` matching a character ID or name |
+| `jobs()`, `gangs()` | The framework's job and gang definitions (gangs on Qbox and QBCore) |
+| `gradeOf(definition, level)`, `isBossGrade(grade)` | The grade entry for a level; whether it is a boss grade |
+| `memberships(source or player)` | Every job and gang the player holds: `{ kind, name, label, level, gradeName, isboss, bankAuth }` |
+| `setDuty(source, onDuty)` | `true` when set. On ESX duty is the `cortex:onDuty` state bag |
+| `dutyCount(filter, fallbackJobs?)` | On-duty players for a job name or type (`'leo'`, `'ems'`) |
+| `dutyPlayers(jobName)` | `label, { { src, name, grade, level } }` sorted by grade |
+| `onJobChanged(handler)`, `onDutyChanged(handler)` | `handler(source, job)`; `handler(source, onDuty)` |
+| `isIncapacitated(source)` | `true` while dead, in last stand or cuffed |
+| `vehicleCategory(modelHash)` | The framework's vehicle category, or `nil` |
+| `hasVehicleKeySystem()`, `hasVehicleKeys(source, vehicle)`, `setVehicleLock(vehicle, locked)` | qbx_vehiclekeys and qb-vehiclekeys; `hasVehicleKeys` is `true` without a key system |
+| `money.save(source)` | Saves the player now |
+| `money.getOffline(cid, account)`, `money.addOffline(cid, account, amount, reason?, operationId?)`, `money.removeOffline(...)` | Balance and changes for a character that may be offline; online characters go through `money.get/add/remove` |
+| `money.owe(cid, 'bank', amount, reason?, ref?)`, `money.settleOwed(source)` | Records a bank payment for an offline character in `cortex_fw_owed` (created on first use, needs oxmysql); paid when that character next loads on QBCore and ESX. `ref` makes a payment recorded once |
+| `money.totalChecking()` | Sum of every character's bank balance plus pending owed payments |
+| `onMoneyChanged(handler)` | `handler(source, account, delta, balance, reason)` after every confirmed change |
+| `items.counts(source, names)` | `{ [name] = count }` |
+| `items.definition(name)` | The inventory's item definition, or `nil` |
+| `items.slots(source, name)`, `items.setMetadata(source, slot, name, metadata, match?)`, `items.removeSlot(source, name, slot, amount?, match?)`, `items.hasMetadata()` | Slot-level reads and changes. `match` is metadata the slot must carry, so a change never lands on a swapped stack |
+
+`money.add` and `money.remove` take an optional fifth `operationId`, passed to the Qbox money calls. `items.canCarry` takes optional metadata.
+
 Money and item changes only return `true` when the change is confirmed. Amounts are whole numbers above zero. A removal checks the balance first on every framework, so a bank account never goes negative through this API.
 
 | Code | Meaning |
@@ -292,6 +320,13 @@ Client:
 | `job()` | `name, grade, onDuty, label, type` |
 | `onLoaded(handler)`, `onUnloaded(handler)`, `onJobChanged(handler)` | `onLoaded` runs once the character's data can be read, and at once for a character already in. `onUnloaded` runs as the character leaves. On Qbox its data can still be read inside the handler; on QBCore and ESX it may already be gone, so keep what you need from `onLoaded`. `onJobChanged` passes `name, grade, onDuty, label, type` and fires once per real change, duty included |
 | `raw()` | The framework's own player data |
+| `inventory()`, `gang()` | `'ox'`, `'qb'`, `'esx'` or `'none'`; `{ name, label, grade, gradeName }` or `nil` (v2) |
+| `money()`, `onMoneyChanged(handler)` | `cash, bank`; `handler(cash, bank)` on each change (v2) |
+| `vitals()` | `hunger, thirst, stress` as 0 to 100, including esx_status (v2) |
+| `isIncapacitated()` | `true` while dead, in last stand, cuffed or escorted (v2) |
+| `itemCount(name)`, `playerItems()`, `useItem(entry)`, `closeInventory()` | Count; `{ name, label, count, slot, image, metadata }` list; uses an entry from `playerItems`; closes the open inventory (v2) |
+
+`playerData().job` also carries `gradeName` in v2.
 
 Client values are for display. Decide permissions, prices and rewards on the server.
 

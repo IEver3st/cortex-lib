@@ -1,5 +1,19 @@
 # Changelog
 
+## 4.6.0 (2026-12-10)
+
+### Added
+- Framework v2 (`lib.framework.version` is now `2`; the same table is also the global `CortexFramework`): the shared Qbox, QBCore and ESX layer now covers what banking, HUD, dispatch, MDT, vending, computer and the robbery scripts need, so they no longer carry their own bridges. Scripts check `lib.framework.version` to tell v2 apart from older cortex-lib.
+- Server characters and groups: `exists`, `nameOf` and `searchCharacters` look up offline characters; `setMeta` writes player metadata; `jobs`, `gangs`, `gradeOf`, `isBossGrade` and `memberships` read job and gang definitions and every group a player holds; `setDuty`, `dutyCount`, `dutyPlayers`, `onJobChanged` and `onDutyChanged` cover duty; `isIncapacitated` reads dead, last stand and cuffed states.
+- Server vehicles: `vehicleCategory`, `hasVehicleKeySystem`, `hasVehicleKeys` and `setVehicleLock` work with qbx_vehiclekeys and qb-vehiclekeys.
+- Server money: `money.save`, offline balances (`money.getOffline`, `money.addOffline`, `money.removeOffline`), `money.totalChecking`, and `onMoneyChanged(handler)`, which passes `source, account, delta, balance, reason` for every confirmed change. `money.add` and `money.remove` take an optional `operationId` and pass it to the Qbox money calls. `money.owe` and `money.settleOwed` keep a ledger of bank payments for offline QBCore and ESX characters in a `cortex_fw_owed` table (created on first use, needs oxmysql) and pay them when the character next loads.
+- Server items: `items.counts`, `items.definition`, `items.slots`, `items.setMetadata`, `items.removeSlot` and `items.hasMetadata`; `items.canCarry` takes metadata.
+- Client: `inventory()`, `gang()`, `money()`, `vitals()` (hunger, thirst and stress, including esx_status), `isIncapacitated()`, `itemCount`, `playerItems`, `useItem`, `closeInventory` and `onMoneyChanged`. `playerData().job` includes the grade name.
+- cortex-inventory is detected as an ox_inventory-compatible inventory and ps-inventory as a QBCore one.
+
+### Fixed
+- Framework `job()` on the server read Qbox and QBCore duty from the wrong field and reported every player as on duty. It now reads the job's real duty flag. On ESX, duty follows the `cortex:onDuty` state bag on both server and client.
+
 ## 4.5.0 (2026-12-09)
 
 ### Changed
