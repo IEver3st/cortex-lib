@@ -92,6 +92,39 @@ A resource category such as `[cortex]` is optional. Install one copy of the libr
 
 After a new installation, run `refresh` in the server console, start the resources in that order and join the server. Open `/cortexsettings`, close it, then exercise the consumer's main feature. Check the server and F8 consoles for errors.
 
+### ox_inventory setup
+
+This is optional. `cortex-lib` draws the inventory screen (pockets, stashes, shops, crafting, trunks, gloveboxes and items on the ground), the quick slot bar and notices when items are added or removed. Items, data and server logic stay in `ox_inventory`.
+
+Requires `cortex-lib` 4.7.0 or newer. Tested with `ox_inventory` 2.48.3 on Qbox.
+
+1. In `server.cfg`, start `cortex-lib` before `ox_inventory`.
+
+   ```cfg
+   ensure cortex-lib
+   ensure ox_lib
+   ensure ox_inventory
+   ```
+
+2. In `ox_inventory/fxmanifest.lua`, add the hook directly above `client_script 'init.lua'`.
+
+   ```lua
+   client_script '@cortex-lib/oxbridge/ox_inventory_hook.lua'
+   client_script 'init.lua'
+   ```
+
+3. Restart the server.
+
+**After updating `ox_inventory`**, repeat step 2. Updates replace `fxmanifest.lua`.
+
+**To restore the original inventory screen**, remove `inventory` from the comma-separated list in `cortex_ox_replace`. The default `"all"` includes inventory. To keep the other replacements enabled, use this setting in `server.cfg`.
+
+```cfg
+setr cortex_ox_replace "notify,progress,textui,alert,input,context,menu,radial,skillcheck"
+```
+
+You can also set `cortex_ox_replace` to `"off"` to disable every replacement or stop `cortex-lib`.
+
 ## Settings and server configuration
 
 Players press **I** (or run `/cortexsettings`) for the library and registered resource tabs. Settings reopens on the tab and section the player last used. The Cortex tab controls interface size, text size, accent, opacity, motion, overlay placement, notifications, prompts and progress readouts. See the [settings reference](https://github.com/IEver3st/cortex-lib/blob/main/docs/api.md#settings) for defaults and field definitions.
@@ -129,14 +162,6 @@ client_script '@cortex-lib/oxbridge/ox_lib_hook.lua'
 ```
 
 `/cortexox` confirms whether the hook is active (`net events: hooked via ox_lib_hook.lua`). When `cortex-lib` is stopped or `cortex_ox_replace` disables a surface, the hook transparently falls back to `ox_lib`.
-
-`cortex-lib` can also draw the `ox_inventory` screen, quick slot bar, and item added/removed notices while leaving all server logic, items, and data in `ox_inventory`. To turn it on, add this line above `client_script 'init.lua'` in `ox_inventory/fxmanifest.lua`:
-
-```lua
-client_script '@cortex-lib/oxbridge/ox_inventory_hook.lua'
-```
-
-You can control it with the `inventory` surface name in `cortex_ox_replace`; if that surface is off or `cortex-lib` is stopped, `ox_inventory` goes back to showing its own screen.
 
 On start the server console prints the installed and latest versions and the Cortex banner, then `[Cortex] Up to date!` or `[Cortex] Update available: <version>` followed by `Update now at https://gsdmods.com/scripts`. It makes one request to the GitHub API per start and never downloads or changes files. Setting the convar to `0` skips the request and the banner.
 
