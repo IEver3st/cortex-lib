@@ -360,7 +360,7 @@ frame(300)
 assert(s.destroyed[1] == 'dui1', 'and is destroyed after')
 
 -- Stop destroys the DUI.
-TriggerEvent('onClientResourceStop', 'cortex-lib')
+TriggerEvent('onResourceStop', 'cortex-lib')
 assert(s.destroyed[#s.destroyed] == 'dui2', 'the DUI is destroyed with the resource')
 
 -- C. A DUI that never becomes available leaves the NUI layer in charge.

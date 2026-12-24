@@ -238,6 +238,9 @@ local function normalizeNotify(data)
         position = position,
         type = notifyType,
         showDuration = data.showDuration ~= false,
+        cue = type(data.cue) == 'table' and boundedString(data.cue.text, 256, false)
+            and boundedString(data.cue.target, 96, false)
+            and { text = data.cue.text, target = data.cue.target } or nil,
         persistent = data.persistent == true or duration == 0,
         plain = data.plain == true,
         hideIcon = data.hideIcon == true or data.icon == false,
@@ -589,9 +592,6 @@ local function cleanupProgress(entry)
 end
 
 local function resolveCurrentPed()
-    local cachedPed = lib.cache and lib.cache.ped or nil
-    if type(cachedPed) == 'number' and cachedPed > 0 and DoesEntityExist(cachedPed) then return cachedPed end
-
     local ped = PlayerPedId()
     if type(ped) == 'number' and ped > 0 and DoesEntityExist(ped) then return ped end
     return nil

@@ -816,16 +816,20 @@ atlas.onProfile = function()
     if cur then cur.dirty = true end
 end
 
-AddEventHandler('onClientResourceStop', function(resource)
-    local s = cur
-    if not s then return end
-    if resource == GetCurrentResourceName() then
-        -- The owner keeps running: tell it, so a restart leaves nothing stale.
-        blocked = true
-        finish(s, 'stopped')
-    elseif s.owner == resource then
-        cur = nil
+do
+    local stopped = function(resource)
+        local s = cur
+        if not s then return end
+        if resource == GetCurrentResourceName() then
+            -- The owner keeps running: tell it, so a restart leaves nothing stale.
+            blocked = true
+            finish(s, 'stopped')
+        elseif s.owner == resource then
+            cur = nil
+        end
     end
-end)
+    AddEventHandler('onClientResourceStop', function(name) if name ~= GetCurrentResourceName() then stopped(name) end end)
+    AddEventHandler('onResourceStop', function(name) if name == GetCurrentResourceName() then stopped(name) end end)
+end
 
 lib._calloutRenderer = R

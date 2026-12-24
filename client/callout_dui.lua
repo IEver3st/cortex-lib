@@ -251,7 +251,7 @@ RegisterNUICallback('calloutsPainted', function(data, cb)
     cb({ ok = true })
 end)
 
-AddEventHandler('onClientResourceStop', function(name)
+AddEventHandler('onResourceStop', function(name)
     if name == resourceName then destroy() end
 end)
 

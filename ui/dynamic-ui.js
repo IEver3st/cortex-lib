@@ -12,6 +12,7 @@
             ['ox-context', '.cx-oxctx-panel', true, 95],
             ['ox-context-meta', '.cx-oxctx-meta', true, 95],
             ['menu', '.cortex-menu', true, 95],
+            ['inventory', '.cx-inv-panel:not(.is-hidden)', true, 95],
         ],
         // Typing must never trigger a delayed relocation. Other overlays yield.
         'cortex-chat': [['chat', '.es-chat', true, 85]],

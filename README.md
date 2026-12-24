@@ -2,7 +2,7 @@
 
 Shared UI and Lua utilities for FiveM resources, maintained by Ever3st and GSD Modifications.
 
-[![Version 4.6.0](https://img.shields.io/badge/version-4.6.0-blue?style=flat-square)](https://github.com/IEver3st/cortex-lib/releases)
+[![Version 4.7.0](https://img.shields.io/badge/version-4.7.0-blue?style=flat-square)](https://github.com/IEver3st/cortex-lib/releases)
 ![Cortex Lib: menus, radial menus and interaction prompts](https://raw.githubusercontent.com/IEver3st/cortex-lib/main/marketing/2026-09-27/final/01-cortex-lib.png)
 
 **[Download cortex-lib.zip](https://github.com/IEver3st/cortex-lib/releases/latest/download/cortex-lib.zip)** · [Release notes](https://github.com/IEver3st/cortex-lib/releases) · [API reference](https://github.com/IEver3st/cortex-lib/blob/main/docs/api.md) · [Report a problem](https://github.com/IEver3st/cortex-lib/issues)
@@ -105,7 +105,7 @@ The optional Cortex quick menu is disabled by default. Configure it before the r
 setr cortex_pause_replace_native 0
 setr cortex_pause_title "CORTEX"
 
-# Automatic ox_lib UI replacement (all | off | comma list: notify,progress,textui,alert,input,context,menu,radial,skillcheck).
+# Automatic ox_lib UI replacement (all | off | comma list: notify,progress,textui,alert,input,context,menu,radial,skillcheck,inventory).
 setr cortex_ox_replace "all"
 # Default keybind for bridged ox_lib radial menus (F1 avoids Cortex's Z Look key).
 setr cortex_ox_radial_key "F1"
@@ -129,6 +129,14 @@ client_script '@cortex-lib/oxbridge/ox_lib_hook.lua'
 ```
 
 `/cortexox` confirms whether the hook is active (`net events: hooked via ox_lib_hook.lua`). When `cortex-lib` is stopped or `cortex_ox_replace` disables a surface, the hook transparently falls back to `ox_lib`.
+
+`cortex-lib` can also draw the `ox_inventory` screen, quick slot bar, and item added/removed notices while leaving all server logic, items, and data in `ox_inventory`. To turn it on, add this line above `client_script 'init.lua'` in `ox_inventory/fxmanifest.lua`:
+
+```lua
+client_script '@cortex-lib/oxbridge/ox_inventory_hook.lua'
+```
+
+You can control it with the `inventory` surface name in `cortex_ox_replace`; if that surface is off or `cortex-lib` is stopped, `ox_inventory` goes back to showing its own screen.
 
 On start the server console prints the installed and latest versions and the Cortex banner, then `[Cortex] Up to date!` or `[Cortex] Update available: <version>` followed by `Update now at https://gsdmods.com/scripts`. It makes one request to the GitHub API per start and never downloads or changes files. Setting the convar to `0` skips the request and the banner.
 

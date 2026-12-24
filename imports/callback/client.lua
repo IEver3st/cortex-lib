@@ -1,5 +1,6 @@
 local resourceName = GetCurrentResourceName()
 local isCortexLib = resourceName == 'cortex-lib'
+local responseEvent = ('cortex-lib:callbackResponse:%s'):format(resourceName)
 
 local pendingCallbacks = {}
 local scheduledRequests = {}
@@ -325,7 +326,7 @@ end
 
 local function nextCallbackId()
     callbackId = callbackId + 1
-    return ('%s:%s'):format(resourceName, callbackId)
+    return ('@%s:%s'):format(resourceName, callbackId)
 end
 
 local function createRequestToken()
@@ -537,7 +538,7 @@ local callback = setmetatable({
     end,
 })
 
-RegisterNetEvent('cortex-lib:callbackResponse', function(id, token, ...)
+local function receiveCallbackResponse(id, token, ...)
     if not isBoundedString(id, MAX_CALLBACK_ID_LENGTH)
         or not isBoundedString(token, MAX_CALLBACK_TOKEN_LENGTH)
     then
@@ -555,7 +556,10 @@ RegisterNetEvent('cortex-lib:callbackResponse', function(id, token, ...)
     end
 
     resolvePendingCallback(id, table.unpack(results, 1, results.n))
-end)
+end
+
+RegisterNetEvent(responseEvent, receiveCallbackResponse)
+RegisterNetEvent('cortex-lib:callbackResponse', receiveCallbackResponse)
 
 if isCortexLib then
     RegisterNetEvent('cortex-lib:clientCallback', function(name, id, token, ...)

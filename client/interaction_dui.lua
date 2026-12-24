@@ -634,7 +634,7 @@ RegisterNUICallback('interactionWorldReady', function(data, cb)
     cb({ ok = true })
 end)
 
-AddEventHandler('onClientResourceStop', function(resource)
+AddEventHandler('onResourceStop', function(resource)
     if resource ~= resourceName then return end
     for index = 1, #retired do destroy(retired[index]) end
     destroy(pending)

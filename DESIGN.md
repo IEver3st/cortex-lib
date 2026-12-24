@@ -12,7 +12,7 @@ ui/core/base.css      font face, legacy aliases, reduced motion
 ui/core/kit.css       shared primitives (keycap, hint, legend, meter, ring, toggle, check, segmented, dropdown, slip header)
 ui/core/base.js       bounded normalizers, nuiPost (the ONE transport), useModalFocus, scale, icons
 ui/core/kit.js        window.CortexKit: primitives + player preference store (usePrefs)
-ui/surfaces/<name>.js one surface each: notify, progress, text, menu, dialogs, radial, settings, interactions
+ui/surfaces/<name>.js one surface each: notify, progress, text, menu, dialogs, radial, settings, interactions, inventory
 ui/app.js             composition + message router only
 ```
 
@@ -83,23 +83,21 @@ cancel). Shared appearance (accent, surface opacity, motion, overlap avoidance) 
 Each brief: situation · primary verb · input · scene budget · show/hide · anchors · signature · rejected
 defaults · states.
 
-### Notifications (light polish)
-On foot or driving; *read at a glance*; passive; middle right by default (player position setting: the stack
-starts at 40% of the screen height and grows down, and starts higher when it would run off the bottom), never over minimap. Show on `notify`, hide on timeout (× duration pref), `hideNotify`, `clearNotifications`, cap = limit
-pref. Signature: a 28u ink coin (the sender's mark in the sender's colour, or the severity glyph in its state
-colour) + display-caps title; lifetime cue is a 4u meter aligned to the text, not a hairline. With a sender the
-title line is the sender's label and the notice title drops to a bold lead line. Rejected: card per toast, a
-coloured edge rule, coins filled with brand colour, hairline timers. States: info, success, warning, error,
-persistent (dismiss keycap), plain, updated (same id), stacked overflow, sender (registered, inline, dark
-colour lifted, image mask), sender + warning/error.
+### Notifications
+
+The player can read an action while driving or on foot. Notices sit at the selected safe-zone edge and
+leave controls live. The default right stack starts at 40% of screen height and rises to fit.
+A 28u round mark sits at the outer edge of the sentence. Its fill recedes over the scaled lifetime
+unless the caller disables timing or the player reduces motion. A field cue highlights its target
+and keeps the detailed briefing in recent notices. All HUD designs share the same frameless treatment.
+Each notice leaves on expiry, dismissal, replacement or owner cleanup. Persistent notices have a
+dismiss keycap and can return from overflow. Urgent notices retain alert roles and severity colours.
 
 ### Recent notices and the look
 Any time; *see what I missed*; the Look key (tap 3.5 s, tap again to dismiss, hold) or an open radial; same
 column as the live notices, on the side away from the screen edge. Show while `peek` is active, hide 180 ms after it ends. Up to five logged notices not
-already on screen (down to two when the column is crowded), newest first: 24u coin, 18u title with the age beside it (now, 4m, 2h), body clamped to two
-lines. Seen rows mute to `--muted`; nothing is boxed (the Lore Friendly skin alone draws cards; the VI skin is
-frameless with round filled coins and sentence-case titles). Rejected: a slip behind the list, a full-screen log, a
-heading over the list. States: empty (nothing renders), 1, 5, seen, unseen, with live notices, bottom anchors
+already on screen (down to two when the column is crowded), newest first: 24u coin, 16u title with the age beside it (now, 4m, 2h), body clamped to two
+lines. Seen rows use `--muted`. The list sits directly on the scene in every skin. States: empty (nothing renders), 1, 5, seen, unseen, with live notices, bottom anchors
 (list reads upward), beside the radial, leaving, streamer mode (sender rows lose their body).
 
 ### Progress (rebuild)
@@ -143,6 +141,18 @@ row flips to paper and opens a description line; title in display caps above the
 row, page dots and `ControlsLegend` under the last. Badges are small chips beside the label. Confirm items arm
 on first select: the slip turns `--error`, the confirm copy replaces the description, and a second select
 within 3 s fires. States add: title, badge, armed confirm, fan 1/2/8/paged/long label.
+
+### Inventory (ox_inventory)
+Opened on demand; *move or use one thing fast*; mouse first, arrows and Enter as well. Two full-height columns at 94% ink
+at the screen edges keep the character and the street visible between them. Each column has a 44u title, weight and a 6u
+meter; the player column has a taller row for quick slots 1-5. The picked tile flips to paper, and its facts and actions
+open in a slip beside that column. An empty ground column stays hidden until a drag starts. Tiles show the icon, count
+and, below 50%, durability; an item with no icon shows its name. The amount field lives in the slip, and ammo, serial and
+attachment actions sit on their own fact row. Refused moves return with a short shake. The quick slot bar and
+item notices are HUD: no focus, 3 s and 2.6 s. `ui/surfaces/inventory.js` owns the state and follows ox_inventory's
+messages; `oxbridge/inventory.lua` and `oxbridge/ox_inventory_hook.lua` carry them. Rejected defaults: rarity colours,
+coloured item circles, a second panel for hints, right-click menus over the grid. States: trunk/stash, shop (price, sold
+out, grade locked), crafting (missing parts), overweight, no icon, dragging, refused, empty ground, attachments list.
 
 ### Dialogs (rebuild)
 Alert and input form; *answer one question*; keyboard first. A 520u slip placed centre-low, not a giant modal:

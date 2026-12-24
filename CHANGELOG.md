@@ -1,5 +1,27 @@
 # Changelog
 
+## 4.7.0 (2026-12-24)
+
+### Added
+- `ox_inventory` UI replacement covering the inventory screen, quick slot bar, and item added/removed notices. All server logic, items, and data stay inside `ox_inventory`.
+- `inventory` surface option for `cortex_ox_replace`. When the surface is off or `cortex-lib` is stopped, `ox_inventory` shows its own screen again.
+- One-line hook setup: add `client_script '@cortex-lib/oxbridge/ox_inventory_hook.lua'` above `client_script 'init.lua'` in `ox_inventory/fxmanifest.lua`.
+- Optional `cue` field on notifications highlights a word in a sentence. For example, `cue = { text = 'Meet the organizer at City Hall plaza.', target = 'organizer' }` highlights `organizer`. `text` takes up to 256 bytes and `target` up to 96 bytes.
+
+### Changed
+- Notifications no longer have a dark box behind them. The sender, title and message read as one line, and the colour drains from the round icon to show the time left instead of a bar under the text.
+- Every HUD design now uses the same notification layout. All scripts that use cortex-lib notifications get the new layout automatically.
+- World prompts hide while the `ox_inventory` screen is open.
+- A long world prompt wraps onto a second line. It was cut off after about 25 characters.
+- `anchor.offset` on a world prompt takes a `vector3` as well as a table. Before, a `vector3` made `showInteraction` refuse the prompt.
+- World prompts hide while a cortex-minigames game is running, so another script's prompt no longer sits under the rings.
+- Callback responses go only to the resource that asked. Before, every running resource that uses `lib.callback` received and unpacked every response.
+- `lib.thing` checks far-away things only once you have moved far enough to reach them, so a large number of props no longer costs time while you stand still or walk.
+- `lib.getPed` and progress animations read the current ped directly instead of starting a background worker.
+
+### Fixed
+- Restarting cortex-lib closes open callouts and world prompts and tells the scripts that opened them.
+
 ## 4.6.0 (2026-12-10)
 
 ### Added

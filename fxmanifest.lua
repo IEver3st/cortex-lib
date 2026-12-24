@@ -3,7 +3,7 @@ game 'gta5'
 
 name 'cortex-lib'
 author 'GSDMODS/CORTEX'
-version '4.6.0'
+version '4.7.0'
 cortex_placement_api '1'
 -- Consumers read this to skip registering their own key for Settings.
 cortex_settings_key '1'
@@ -40,6 +40,7 @@ client_scripts {
     'oxbridge/menu.lua',
     'oxbridge/radial.lua',
     'oxbridge/skillcheck.lua',
+    'oxbridge/inventory.lua',
     'oxbridge/status.lua',
     'deployables/client.lua',
     'client/debug_panel.lua',
@@ -61,6 +62,7 @@ files {
     'init.lua',
     'presentation-client.lua',
     'oxbridge/ox_lib_hook.lua',
+    'oxbridge/ox_inventory_hook.lua',
     'ui/dynamic-layout.js',
     'ui/dynamic-ui.js',
     'ui/dynamic-ui.css',
@@ -94,6 +96,8 @@ files {
     'ui/surfaces/radial.js',
     'ui/surfaces/interactions.css',
     'ui/surfaces/interactions.js',
+    'ui/surfaces/inventory.css',
+    'ui/surfaces/inventory.js',
     'ui/surfaces/settings.css',
     'ui/surfaces/settings.js',
     'ui/surfaces/skins.css',

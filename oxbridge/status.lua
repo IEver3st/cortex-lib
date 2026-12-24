@@ -1,5 +1,6 @@
 local function surfaceState(surface)
     if OxBridge.externalBridgeActive() then return 'cortex-oxbridge' end
+    if surface == 'inventory' then return OxBridge.inventoryState and OxBridge.inventoryState() or 'off' end
     if not OxBridge.enabled(surface) then return 'off' end
     if not OxBridge.oxPresent() then return 'waiting for ox_lib' end
     return 'cortex-lib'

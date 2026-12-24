@@ -21,7 +21,11 @@ local MAX_NEAR = 8
 local MAX_ROWS = 8
 local MAX_NEAREST_VERBS = 4
 local MAX_KEYS_PER_QUERY = 64
-local LOCK_RANGE_SQUARED = 100.0 * 100.0
+local LOCK_RANGE = 100.0
+local LOCK_RANGE_SQUARED = LOCK_RANGE * LOCK_RANGE
+local AWAKE_MARGIN = 6.0
+local AWAKE_SCANS_AHEAD = 5.0
+local AWAKE_MAX = 60.0
 local SCAN_MS = 200
 local SCAN_STILL_MS = 500
 local VALIDATE_PER_SCAN = 16
@@ -54,6 +58,10 @@ local keyLabel = DEFAULT_KEY
 local keyLabelAt = -KEY_REFRESH_MS
 local customKeys = {}
 local lastX, lastY, lastZ = 0.0, 0.0, 0.0
+local scanX, scanY, scanZ = 0.0, 0.0, 0.0
+local travel = 0.0
+local awake = {}
+local nextWake = -math.huge
 local standReplies = {}
 local rich = nil
 
@@ -414,15 +422,34 @@ local function scan()
             dropInstance(inst)
         else
             local coords = GetEntityCoords(inst.entity)
-            inst.x, inst.y, inst.z = coords.x, coords.y, coords.z
+            local mx, my, mz = coords.x - inst.x, coords.y - inst.y, coords.z - inst.z
+            if mx ~= 0.0 or my ~= 0.0 or mz ~= 0.0 then
+                inst.x, inst.y, inst.z = coords.x, coords.y, coords.z
+                inst.wake = inst.wake - math.sqrt(mx * mx + my * my + mz * mz)
+                if inst.wake < nextWake then nextWake = inst.wake end
+            end
         end
+    end
+
+    local sx, sy, sz = px - scanX, py - scanY, pz - scanZ
+    local step = math.sqrt(sx * sx + sy * sy + sz * sz)
+    scanX, scanY, scanZ = px, py, pz
+    travel = travel + step
+
+    local everyone = travel >= nextWake
+    local pool = everyone and instances or awake
+    local awakeMargin = math.max(AWAKE_MARGIN, math.min(step * AWAKE_SCANS_AHEAD, AWAKE_MAX))
+    if everyone then
+        awake = {}
+        nextWake = math.huge
     end
 
     local candidates = {}
     local queries = nil
     local quiet = suppressed()
-    for index = 1, #instances do
-        local inst = instances[index]
+    for index = 1, #pool do
+        local inst = pool[index]
+        if inst.gone then goto continue end
         local dx, dy, dz = inst.x - px, inst.y - py, inst.z - pz
         local distance = dx * dx + dy * dy + dz * dz
         inst.distance = distance
@@ -455,6 +482,19 @@ local function scan()
                 candidates[MAX_NEAR + 1] = nil
             end
         end
+
+        if everyone then
+            local length = math.sqrt(distance)
+            local margin = math.min(length - inst.scanRange, math.abs(length - LOCK_RANGE))
+            if margin <= awakeMargin or (inst.def.server and distance <= LOCK_RANGE_SQUARED and not inst.lockFresh) then
+                awake[#awake + 1] = inst
+                inst.wake = math.huge
+            else
+                inst.wake = travel + margin
+                if inst.wake < nextWake then nextWake = inst.wake end
+            end
+        end
+        ::continue::
     end
 
     local kept = {}
@@ -849,7 +889,7 @@ exports('thingAdd', function(thingId, entity, key, offset)
         def = def, entity = entity, model = GetEntityModel(entity), key = key, keyText = id, serial = serial,
         offset = { x = ox, y = oy, z = oz },
         offsetLen = offsetLen,
-        scanRangeSquared = scanRange * scanRange,
+        scanRange = scanRange, scanRangeSquared = scanRange * scanRange, wake = -math.huge,
         x = coords.x, y = coords.y, z = coords.z, distance = math.huge,
         near = false, hidden = false, report = nil,
         lockHolder = 0, lockCounter = 0, lockFresh = false,
@@ -859,6 +899,7 @@ exports('thingAdd', function(thingId, entity, key, offset)
     def.byKey[id] = inst
     def.count = def.count + 1
     instances[#instances + 1] = inst
+    nextWake = -math.huge
     ensureScan()
     return true
 end)

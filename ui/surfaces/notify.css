@@ -1,10 +1,3 @@
-/* ============================================================================
-   NOTIFICATIONS
-   Frameless callouts over the scene: an ink coin (the sender's mark in its
-   colour, or the severity glyph), a display-caps title, Arial body, and a 4u
-   lifetime meter aligned to the text. No card, no plate, no edge rule.
-   ============================================================================ */
-
 .notify-anchor {
     --notify-edge-x: calc(var(--cx-safezone-x, 0px) + 14 * var(--u));
     --notify-edge-y: calc(var(--cx-safezone-y, 0px) + 20 * var(--u));
@@ -44,12 +37,13 @@
 
 .notify {
     --notify-tone: var(--info);
+    --notify-color: var(--notify-sender, var(--notify-tone));
     --notify-coin: calc(28 * var(--u));
     position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     column-gap: calc(11 * var(--u));
-    align-items: start;
+    align-items: center;
     width: fit-content;
     max-width: 100%;
     min-width: 0;
@@ -59,7 +53,7 @@
     border-radius: 0;
     box-shadow: none;
     color: var(--paper);
-    text-shadow: var(--legible);
+    text-shadow: 0 var(--u) var(--u) var(--ink), 0 0 calc(4 * var(--u)) var(--ink), 0 0 calc(10 * var(--u)) var(--ink), var(--legible);
     animation: notifyReveal var(--t-enter, 240ms) var(--ease) both;
 }
 .notify::before, .notify::after { content: none; }
@@ -90,7 +84,7 @@
 :is(#notify-container.right, #notify-container.top-right, #notify-container.bottom-right) .notify-duration {
     margin-left: auto;
 }
-:is(#notify-container.right, #notify-container.top-right, #notify-container.bottom-right) .notify-duration-fill {
+:is(#notify-container.right, #notify-container.top-right, #notify-container.bottom-right) .notify-content .notify-duration-fill {
     transform-origin: right center;
 }
 :is(#notify-container.right, #notify-container.top-right, #notify-container.bottom-right) .notify-log {
@@ -113,13 +107,15 @@
     place-items: center;
     width: var(--notify-coin);
     height: var(--notify-coin);
-    margin-top: calc(1 * var(--u));
+    position: relative;
+    isolation: isolate;
     border-radius: 50%;
-    background: rgba(15, 16, 18, 0.84);
-    color: var(--notify-tone);
+    background: var(--notify-color);
+    color: var(--ink);
+    box-shadow: 0 var(--u) calc(3 * var(--u)) var(--slip-soft);
     text-shadow: none;
 }
-.notify-coin.is-sender { color: var(--notify-sender, var(--paper)); }
+
 .notify-coin svg {
     display: block;
     width: 60%;
@@ -130,7 +126,8 @@
     stroke-linecap: round;
     stroke-linejoin: round;
 }
-.notify-coin .notify-coin-path { width: 68%; height: 68%; stroke-width: 3.2; }
+.notify-coin .notify-coin-path { width: 62%; height: 62%; stroke-width: 2.6; }
+.notify-coin .notify-person { fill: currentColor; stroke: none; }
 .notify-coin-letter {
     font: italic 800 calc(17 * var(--u)) / 1 var(--display);
     font-synthesis: style;
@@ -144,21 +141,7 @@
     -webkit-mask: center / contain no-repeat;
     mask: center / contain no-repeat;
 }
-.notify-headline .notify-coin { margin-top: calc(-2 * var(--u)); }
-
-.notify.has-sender.warning .notify-title,
-.notify.has-sender.error .notify-title { color: var(--notify-tone); }
-.notify.has-sender.info .notify-duration-fill,
-.notify.has-sender.inform .notify-duration-fill,
-.notify.has-sender.success .notify-duration-fill { background: var(--notify-sender, var(--notify-tone)); }
-
-.notify-lead {
-    margin-top: calc(5 * var(--u));
-    color: var(--paper);
-    font: 700 calc(16 * var(--u) * var(--cx-text, 1)) / 1.3 var(--body);
-    overflow-wrap: anywhere;
-}
-.notify-lead + .notify-description { margin-top: calc(2 * var(--u)); }
+.notify.warning, .notify.error { --notify-color: var(--notify-tone); }
 
 .notify-log {
     display: flex;
@@ -173,10 +156,9 @@ html[data-cx-settling] .notify-log:not(.exiting) { visibility: hidden; animation
 .notify.notify-logged.is-seen .notify-lead,
 .notify.notify-logged.is-seen .notify-description { color: var(--muted); }
 .notify-logged.is-seen .notify-age { color: var(--dim); }
-.notify-logged .notify-title { font-size: calc(18 * var(--u)); }
-.notify-logged .notify-coin { margin-top: calc(-3 * var(--u)); }
+
 .notify-logged .notify-coin svg:not(.notify-coin-path) { stroke-width: 5; }
-.notify-logged .notify-coin .notify-coin-path { stroke-width: 3.7; }
+.notify-logged .notify-coin .notify-coin-path { stroke-width: 2.8; }
 .notify-logged .notify-coin-letter { font-size: calc(15 * var(--u)); }
 .notify-logged .notify-description,
 .notify-logged .notify-lead { font-size: calc(15 * var(--u) * var(--cx-text, 1)); }
@@ -203,37 +185,35 @@ html[data-cx-settling] .notify-log:not(.exiting) { visibility: hidden; animation
     white-space: nowrap;
 }
 
-.notify-content { min-width: 0; padding-top: calc(1 * var(--u)); }
-
-.notify-title {
-    color: var(--paper);
-    font: italic 800 calc(21 * var(--u)) / 1 var(--display);
-    font-synthesis: style;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
+.notify-content {
+    min-width: 0;
     overflow-wrap: anywhere;
+    font: 700 calc(16 * var(--u) * var(--cx-text, 1)) / 1.26 var(--body);
+    letter-spacing: -0.018em;
+    text-wrap: pretty;
 }
 
-.notify-description {
-    margin-top: calc(5 * var(--u));
+.notify-title, .notify-target {
+    color: var(--notify-color);
+    font-weight: 700;
+}
+
+.notify-description { white-space: pre-line; }
+.notify:not(.notify-logged) :is(.notify-title, .notify-lead, .notify-description) { display: inline; }
+.notify:not(.notify-logged) :is(.notify-lead, .notify-description):not(:first-child)::before {
+    content: ' · ';
     color: var(--paper);
-    font: 400 calc(16 * var(--u) * var(--cx-text, 1)) / 1.38 var(--body);
-    overflow-wrap: anywhere;
-    white-space: pre-line;
 }
-.notify-description:first-child { margin-top: 0; }
-
-/* A title-free short line reads as the headline. */
-.notify-headline .notify-description {
-    font: italic 800 calc(21 * var(--u)) / 1.05 var(--display);
-    font-synthesis: style;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
+.notify-headline.has-sender .notify-content { max-width: calc(245 * var(--u)); }
+.notify-headline .notify-content {
+    font-size: calc(17 * var(--u) * var(--cx-text, 1));
+    text-wrap: balance;
 }
+.notify-logged .notify-content { line-height: 1.22; }
+.notify-logged .notify-title { font-size: calc(16 * var(--u) * var(--cx-text, 1)); }
 
 .notify-description .notify-key { margin: 0 calc(3 * var(--u)); font-size: calc(14 * var(--u)); vertical-align: calc(-3 * var(--u)); }
 
-/* Lifetime: a 4u meter under the text, never a hairline. */
 .notify-duration {
     position: relative;
     display: block;
@@ -250,6 +230,18 @@ html[data-cx-settling] .notify-log:not(.exiting) { visibility: hidden; animation
     background: var(--notify-tone);
     transform-origin: left center;
 }
+
+.notify-coin .notify-duration {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: auto;
+    height: auto;
+    margin: 0;
+    background: var(--paper);
+    border-radius: inherit;
+}
+.notify-coin .notify-duration-fill { background: var(--notify-color); transform-origin: center bottom; }
 
 /* Persistent: a small dismiss keycap. It only takes clicks when the cursor is up. */
 .notify-close {
@@ -290,7 +282,7 @@ html[data-cx-settling] .notify-log:not(.exiting) { visibility: hidden; animation
     font-synthesis: style;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    text-shadow: var(--legible);
+    text-shadow: 0 var(--u) var(--u) var(--ink), 0 0 calc(4 * var(--u)) var(--ink), 0 0 calc(10 * var(--u)) var(--ink), var(--legible);
 }
 
 @keyframes notifyReveal {
@@ -301,7 +293,9 @@ html[data-cx-settling] .notify-log:not(.exiting) { visibility: hidden; animation
     from { opacity: 1; transform: none; }
     to { opacity: 0; transform: translateY(calc(-4 * var(--u))); }
 }
-@keyframes notifyLifetime { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes notifyLifetime { from { transform: scaleY(1); } to { transform: scaleY(0); } }
+.notify-content .notify-duration-fill { animation-name: notifyBarLifetime !important; }
+@keyframes notifyBarLifetime { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 
 /* Reduced motion: no rise, no draining meter (it would read as empty). */
 .cortex-reduced-motion .notify, html[data-cx-motion='reduced'] .notify,

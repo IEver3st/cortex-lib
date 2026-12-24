@@ -486,10 +486,15 @@ local function consumeRateLimit(playerSource, name)
     return consumeBucket(bucket, now, RATE_CAPACITY, RATE_REFILL_PER_SECOND)
 end
 
+local function responseEventFor(id)
+    local owner = id:match('^@(.+):%d+$')
+    return owner and ('cortex-lib:callbackResponse:%s'):format(owner) or 'cortex-lib:callbackResponse'
+end
+
 local function sendCallbackResponse(playerSource, id, token, results)
     local sent, sendError = pcall(
         TriggerClientEvent,
-        'cortex-lib:callbackResponse',
+        responseEventFor(id),
         playerSource,
         id,
         token,

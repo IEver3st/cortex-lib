@@ -1,8 +1,3 @@
-/* Notifications: frameless status callouts stacked at a screen edge.
- * Signature: an ink coin (the sender's mark, or the severity glyph) beside a
- * display-caps title, lifetime shown as a 4u meter under the text. The Look key
- * lists recent notices under the live ones. The player's duration and limit preferences apply here. */
-
 // ----------------------------------------------------------------------------
 // Runtime safe zone. The Lua interaction renderer publishes the game's safe
 // zone as `interaction:layout` (on NUI ready and whenever it changes). Edge
@@ -129,6 +124,9 @@ function normalizeNotificationData(data) {
     if (!isRecord(data)) return null;
     const allowedTypes = new Set(['info', 'inform', 'success', 'warning', 'error']);
     const allowedPositions = new Set(['right', 'left', 'top', 'top-right', 'top-left', 'bottom', 'bottom-right', 'bottom-left']);
+    const cueText = boundedText(data.cue?.text, '', 256).trim();
+    const target = boundedText(data.cue?.target, '', 96).trim();
+    const start = target ? cueText.indexOf(target) : -1;
     const rawDuration = Number(data.duration);
     const duration = Number.isFinite(rawDuration) ? Math.max(0, Math.min(rawDuration, 600000)) : 3000;
     const id = boundedText(data.id, '', 128) || null;
@@ -142,6 +140,7 @@ function normalizeNotificationData(data) {
         position: allowedPositions.has(data.position) ? data.position : null,
         type: allowedTypes.has(data.type) ? data.type : 'info',
         sender: normalizeNotifySender(data.sender),
+        cue: start < 0 ? null : { text: cueText, target, start },
         showDuration: data.showDuration !== false,
         persistent: data.persistent === true || duration === 0,
         dedupe: data.dedupe !== false,
@@ -179,6 +178,7 @@ function mergeNotificationState(notifications, normalized, generatedId) {
         description: normalized.description,
         sender: normalized.sender,
         duration: normalized.duration,
+        cue: normalized.cue,
         showDuration: normalized.showDuration,
         persistent: normalized.persistent,
         plain: normalized.plain,
@@ -267,7 +267,11 @@ function NotifyGlyph({ type }) {
 }
 
 /** Text with `[E]` tokens as inline keycaps. */
-function NotifyText({ text }) {
+function NotifyText({ text, cue }) {
+    if (cue) return React.createElement(React.Fragment, null,
+        text.slice(0, cue.start),
+        React.createElement('strong', { className: 'notify-target' }, cue.target),
+        text.slice(cue.start + cue.target.length));
     const kit = window.CortexKit;
     const parts = kit.parseKeyText(text);
     if (!parts.some(part => part.type === 'key')) return text;
@@ -301,6 +305,10 @@ function NotifyCoinMark({ sender, type }) {
         const mask = `url("${sender.image}")`;
         return React.createElement('span', { className: 'notify-coin-image', style: { WebkitMaskImage: mask, maskImage: mask } });
     }
+    if (sender.icon === 'user') {
+        return React.createElement('svg', { className: 'notify-person', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+            React.createElement('path', { d: 'M12 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10M3 22v-2q0-6 9-6t9 6v2z' }));
+    }
     const letter = Array.from(sender.label)[0].toUpperCase();
     const resolved = sender.icon && typeof resolveMenuIcon === 'function' ? resolveMenuIcon(sender.icon) : null;
     if (resolved && resolved.type === 'path') {
@@ -311,9 +319,9 @@ function NotifyCoinMark({ sender, type }) {
     return React.createElement('span', { className: 'notify-coin-letter' }, short ? resolved.text : letter);
 }
 
-function NoticeCoin({ sender, type }) {
+function NoticeCoin({ sender, type, lifetime }) {
     return React.createElement('span', { className: `notify-coin${sender ? ' is-sender' : ''}`, 'aria-hidden': 'true' },
-        React.createElement(NotifyCoinMark, { sender, type }));
+        lifetime, React.createElement(NotifyCoinMark, { sender, type }));
 }
 
 function senderStyle(sender) {
@@ -350,7 +358,7 @@ function LoggedNotice({ type, title, description, sender, age, seen }) {
     );
 }
 
-function Notification({ id, type, title, description, sender, duration, showDuration, persistent, plain, hideIcon, onRemove }) {
+function Notification({ id, type, title, description, sender, cue, duration, showDuration, persistent, plain, hideIcon, onRemove }) {
     const [exiting, setExiting] = useState(false);
     const timeoutRef = useRef(null);
     const removalRef = useRef(null);
@@ -375,8 +383,15 @@ function Notification({ id, type, title, description, sender, duration, showDura
 
     const notifyType = notifyGlyphPaths[type] ? type : 'info';
     const showLifetime = showDuration !== false && duration > 0 && !persistent;
+    const lifetime = showLifetime && React.createElement('span', { className: 'notify-duration', 'aria-hidden': 'true' },
+        React.createElement('i', {
+            className: 'notify-duration-fill',
+            style: { animation: `notifyLifetime ${duration}ms linear forwards` }
+        }));
     const showGlyph = hideIcon !== true || Boolean(sender);
-    const heading = resolveNoticeCopy(notifyType, title, description, sender);
+    const heading = cue
+        ? { headline: true, description: cue.text }
+        : resolveNoticeCopy(notifyType, title, description, sender);
     const headline = heading.headline;
     const urgent = notifyType === 'error' || notifyType === 'warning';
 
@@ -392,17 +407,13 @@ function Notification({ id, type, title, description, sender, duration, showDura
         'aria-live': urgent ? 'assertive' : 'polite',
         'aria-atomic': 'true'
     },
-        showGlyph && NoticeCoin({ sender, type: notifyType }),
+        showGlyph && NoticeCoin({ sender, type: notifyType, lifetime }),
         React.createElement('div', { className: 'notify-content' },
             heading.title && React.createElement('div', { className: 'notify-title' }, heading.title),
             heading.lead && React.createElement('div', { className: 'notify-lead' }, heading.lead),
             heading.description && React.createElement('div', { className: 'notify-description' },
-                React.createElement(NotifyText, { text: heading.description })),
-            showLifetime && React.createElement('span', { className: 'notify-duration', 'aria-hidden': 'true' },
-                React.createElement('i', {
-                    className: 'notify-duration-fill',
-                    style: { animation: `notifyLifetime ${duration}ms linear forwards` }
-                }))
+                React.createElement(NotifyText, { text: heading.description, cue })),
+            !showGlyph && lifetime
         ),
         persistent && React.createElement('button', {
             type: 'button',

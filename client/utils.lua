@@ -376,10 +376,6 @@ function lib.findNearestInPool(poolName, centerCoords, maxRadius, excludeEntity)
 end
 
 function lib.getPed()
-    if lib.cache and isValidEntityHandle(lib.cache.ped) then
-        return lib.cache.ped
-    end
-
     local ok, ped = pcall(PlayerPedId)
     if ok and isValidEntityHandle(ped) then return ped end
     return nil

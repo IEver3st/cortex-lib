@@ -173,8 +173,8 @@ local function normalizeOffset(value)
         return { x = 0.0, y = 0.0, z = 0.0 }
     end
 
-    if type(value) ~= 'table' then
-        return nil, 'anchor.offset must be a table'
+    if type(value) ~= 'table' and type(value) ~= 'vector3' then
+        return nil, 'anchor.offset must be a table or vector3'
     end
 
     local xValue = value.x == nil and 0.0 or value.x

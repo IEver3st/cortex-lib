@@ -91,9 +91,15 @@ TriggerClientEvent('cortex-lib:notify', source, {
 })
 ```
 
-Notices are frameless: an ink coin holding the severity glyph (or the sender's mark, see
-[Senders](#senders-recent-notices-and-the-look-key)), a display-caps title and a 4u lifetime meter. `[KEY]` tokens in a
-description render as keycaps. The player's **Notifications** settings apply on top of your `duration`
+A round icon sits beside the message in every HUD design. Its colour recedes over the notice lifetime.
+Set `showDuration = false` for a steady icon. Descriptions support inline `[KEY]` tokens.
+
+For an objective, pass `cue = { text = 'Meet the organizer at City Hall plaza.', target = 'organizer' }`.
+The HUD highlights the first literal match in the sentence. Keep the full briefing in `title` and
+`description` for recent notices and as a fallback if the target is absent. The sentence has a limit
+of 256 bytes and the target has a limit of 96 bytes.
+
+The player's **Notifications** settings apply on top of your `duration`
 (a 0.75, 1 or 1.5x lifetime multiplier) and cap how many are visible (3, 5 or 8). Past the cap, timed notices leave;
 persistent ones are held and come back as space frees.
 
@@ -434,15 +440,14 @@ lib.notify({ sender = 'fleeca', type = 'success', title = 'Deposit', description
 lib.notify({ sender = { label = 'Elena', color = '#e58cb4' }, description = "Car's out front." })
 ```
 
-With a sender, the title line is the sender's label, your `title` becomes a bold lead line above the
-description, and the coin holds the sender's mark in the sender's colour. A warning or error still turns the
-label sand or red, so colour says whose and the state language says how bad.
+Ordinary notices show the sender, title and message inline. The round icon carries the sender's mark.
+Warnings and errors use sand and red. Field cues show only the sentence and icon during play.
 
 | Field | Notes |
 | --- | --- |
 | `id` | 1-48 characters: letters, digits, `_ - . :`, starting with a letter or digit. Ids are shared by every resource; the first one to register an id owns it until it stops. |
 | `label` | Required, up to 48 characters. Shown as the title. |
-| `color` | `#rrggbb`. A colour too dark to read on the ink coin is lifted toward paper on screen. |
+| `color` | `#rrggbb`. Dark colours are lifted toward paper so the ink glyph stays readable. |
 | `icon` | A built-in menu icon name, or one or two letters or digits, shown in capitals. Up to 64 characters. The first letter of the label is used when it is missing, unknown or an emoji. |
 | `image` | `nui://resource/path.png` (png, svg or webp with transparency). Drawn as a one-colour mask in the sender's colour. |
 
@@ -955,7 +960,7 @@ A field in any registered tab may set `category = 'interface' | 'notifications' 
 
 The shared NUI receives `SendNUIMessage({ action = 'cortex:prefs', data = { prefs = { scale, textSize, notifyDuration, notifyLimit, showPercent, promptMarkers, promptScale, controlHints, invertScroll, radialStyle, progressPosition, progressStyle, progressSize } } })` when it posts `cortexPrefsReady` (once mounted, retried until answered), on every preview, on Discard/rollback, on Save/Apply and on `lib.setSetting`. `scale` is `uiScale / 100`; `notifyDuration` is 0.75 / 1 / 1.5. Shared appearance (`dynamic_*`) keeps flowing through `client/presentation.lua` → `dynamic-ui.js`.
 
-Skins: `exports['cortex-lib']:setPresentationDesign(id)` restyles notifications (including the Look list), progress and text UI for a HUD design. `id` is `'cortex'` (the default frameless look), `'leonida'` (flat dark cards, upright caps) or `'vi'` (translucent cards, round coins, sentence-case titles); anything else returns `false, 'invalid_design'`. The last resource to set it owns it; `nil` from that owner hands it back, and it clears when that owner stops. The design reaches the NUI as `html[data-cx-design]` through the presentation profile. cortex-hud sets it from its active design unless `Config.LibSkin = false`.
+Skins: `exports['cortex-lib']:setPresentationDesign(id)` restyles progress and text UI for a HUD design. Notifications and recent notices use the same layout across designs. `id` is `'cortex'` (the default frameless look), `'leonida'` (flat dark cards, upright caps) or `'vi'` (translucent cards, round coins, sentence-case titles); anything else returns `false, 'invalid_design'`. The last resource to set it owns it; `nil` from that owner hands it back, and it clears when that owner stops. The design reaches the NUI as `html[data-cx-design]` through the presentation profile. cortex-hud sets it from its active design unless `Config.LibSkin = false`.
 
 Migration: values saved by the retired `cortex-dynamic` tab (`cortex:cortex-dynamic:dynamic_*`) are copied to `cortex:dynamic_*` once when an existing value is absent, then removed; its twelve `dynamic_independent_*` keys are deleted. Stored values outside a field's range or options fall back to the default.
 

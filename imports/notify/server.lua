@@ -142,6 +142,9 @@ local function normalizeNotification(data)
     local duration = rawget(data, 'duration')
     local sound, validSound = normalizeSound(rawget(data, 'sound'))
     local sender = normalizeSender(rawget(data, 'sender'))
+    local cue = rawget(data, 'cue')
+    local cueText = type(cue) == 'table' and rawget(cue, 'text')
+    local cueTarget = type(cue) == 'table' and rawget(cue, 'target')
     local log = rawget(data, 'log')
     local important = rawget(data, 'important')
 
@@ -183,6 +186,8 @@ local function normalizeNotification(data)
         dedupe = dedupe ~= false,
         sound = sound,
         sender = sender,
+        cue = boundedString(cueText, 256, false) and boundedString(cueTarget, 96, false)
+            and { text = cueText, target = cueTarget } or nil,
         log = log,
         important = important,
     }

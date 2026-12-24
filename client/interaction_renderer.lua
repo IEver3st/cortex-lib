@@ -260,7 +260,10 @@ end
 
 -- Character select (LocalPlayer.state.cortexCharacterSelect) hides every
 -- prompt and marker; entries stay registered and return when it clears.
-local suppressed = LocalPlayer and LocalPlayer.state and LocalPlayer.state.cortexCharacterSelect == true or false
+local characterSelect = LocalPlayer and LocalPlayer.state and LocalPlayer.state.cortexCharacterSelect == true or false
+local inventoryOpen = LocalPlayer and LocalPlayer.state and LocalPlayer.state.invOpen == true or false
+local suppressed = characterSelect or inventoryOpen
+local worldSuppressed = LocalPlayer and LocalPlayer.state and LocalPlayer.state.cortexMinigame == true or false
 
 -- List selection and registry preference, by descriptor key (never handles).
 local selectedKey = nil
@@ -580,7 +583,7 @@ local function sendCurrentInteractions(force)
         local item = items[index]
         local keyUpper = type(item.key) == 'string' and item.key:upper() or ''
 
-        if suppressed then
+        if suppressed or (worldSuppressed and type(item.anchor) == 'table') then
             setPresentationState(item, false)
         elseif type(item.anchor) == 'table' then
             -- Anchored entries are projected even when they lose arbitration:
@@ -1836,13 +1839,32 @@ AddEventHandler('cortex-lib:interaction:changed', function()
     refresh(false)
 end)
 
+local function updateSuppressed()
+    local nextSuppressed = characterSelect or inventoryOpen
+    if nextSuppressed == suppressed then return end
+    suppressed = nextSuppressed
+    refresh(true)
+end
+
 if type(AddStateBagChangeHandler) == 'function' then
     -- Fires before the bag applies the value, so read it from the argument.
     AddStateBagChangeHandler('cortexCharacterSelect', nil, function(bagName, _, value)
         if bagName ~= ('player:%s'):format(GetPlayerServerId(PlayerId())) then return end
+        characterSelect = value == true
+        updateSuppressed()
+    end)
+
+    AddStateBagChangeHandler('invOpen', nil, function(bagName, _, value)
+        if bagName ~= ('player:%s'):format(GetPlayerServerId(PlayerId())) then return end
+        inventoryOpen = value == true
+        updateSuppressed()
+    end)
+
+    AddStateBagChangeHandler('cortexMinigame', nil, function(bagName, _, value)
+        if bagName ~= ('player:%s'):format(GetPlayerServerId(PlayerId())) then return end
         local nextSuppressed = value == true
-        if nextSuppressed == suppressed then return end
-        suppressed = nextSuppressed
+        if nextSuppressed == worldSuppressed then return end
+        worldSuppressed = nextSuppressed
         refresh(true)
     end)
 end
@@ -1861,7 +1883,7 @@ AddEventHandler('cortex-lib:settingChanged', function(key, value)
     end
 end)
 
-AddEventHandler('onClientResourceStop', function(resourceName)
+AddEventHandler('onResourceStop', function(resourceName)
     if resourceName ~= GetCurrentResourceName() then return end
     started = false
     nuiReady = false

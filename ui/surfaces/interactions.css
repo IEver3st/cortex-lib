@@ -338,8 +338,15 @@
 }
 
 .cx-wp-row.is-selected .cx-wp-label {
+    display: -webkit-box;
+    margin-block: calc(-8 * var(--u) - 2 * var(--ix));
     color: var(--paper);
     font-size: calc(27 * var(--ix));
+    line-height: 1;
+    text-wrap: balance;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
 }
 
 .cx-wp.is-flipped .cx-wp-label {
@@ -373,6 +380,7 @@
 
 .cx-wp-note {
     max-width: min(34vw, calc(340 * var(--ix)));
+    margin-top: calc(4 * var(--ix));
     overflow-wrap: anywhere;
     animation: cx-wp-label-in 240ms var(--ease) both;
 }
