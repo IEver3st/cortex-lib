@@ -60,6 +60,9 @@ local function status()
     end
 
     for _, entry in ipairs(entries) do
+        if entry.name == 'registerMenu' and entry.first == false and report.surfaces.menu == 'cortex-lib' then
+            report.surfaces.menu = 'ox_lib'
+        end
         report.exports[entry.name] = {
             surface = entry.surface,
             enabled = OxBridge.enabled(entry.surface),
@@ -89,7 +92,7 @@ exports('oxBridgeStatus', status)
 
 local ORDER_LABELS = {
     before_ox_lib = 'before ox_lib (wins on first call)',
-    after_ox_lib = 'after ox_lib (wins from second call)',
+    after_ox_lib = 'after ox_lib',
     deferred = 'deferred to standalone cortex-oxbridge',
     no_ox_lib = 'ox_lib not running',
     unprobed = 'not probed',
@@ -125,6 +128,7 @@ local function printStatus()
     for _, entry in ipairs(OxBridge.entries()) do
         local row = report.exports[entry.name]
         local orderText = row.first == true and 'wins on first call'
+            or (row.first == false and row.surface == 'menu' and 'stays with ox_lib')
             or (row.first == false and 'wins from the second call' or 'not probed')
         print(('  %-22s [%-10s] consumers %d, calls %d, ox fallbacks %d, %s'):format(
             entry.name, row.surface, row.consumers, row.calls, row.fallbacks, orderText

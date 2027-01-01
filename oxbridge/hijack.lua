@@ -53,6 +53,7 @@ function OxBridge.define(surface, name, implementation)
         anonymous = anonymous + 1
         local consumer = GetInvokingResource() or ('#' .. anonymous)
         entry.holders[consumer] = setCB
+        if entry.surface == 'menu' then return end
         SetTimeout(0, function()
             if entry.holders[consumer] == setCB and not OxBridge.externalBridgeActive() then
                 pcall(setCB, entry.fn)

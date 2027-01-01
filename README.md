@@ -2,7 +2,7 @@
 
 Shared UI and Lua utilities for FiveM resources, maintained by Ever3st and GSD Modifications.
 
-[![Version 4.8.0](https://img.shields.io/badge/version-4.8.0-blue?style=flat-square)](https://github.com/IEver3st/cortex-lib/releases)
+[![Version 4.8.1](https://img.shields.io/badge/version-4.8.1-blue?style=flat-square)](https://github.com/IEver3st/cortex-lib/releases)
 ![Cortex Lib: menus, radial menus and interaction prompts](https://raw.githubusercontent.com/IEver3st/cortex-lib/main/marketing/2026-09-27/final/01-cortex-lib.png)
 
 **[Download cortex-lib.zip](https://github.com/IEver3st/cortex-lib/releases/latest/download/cortex-lib.zip)** · [Release notes](https://github.com/IEver3st/cortex-lib/releases) · [API reference](https://github.com/IEver3st/cortex-lib/blob/main/docs/api.md) · [Report a problem](https://github.com/IEver3st/cortex-lib/issues)
@@ -176,6 +176,8 @@ ensure ox_lib
 ```
 
 When `ox_lib` is installed on the server, `cortex-lib` automatically renders `ox_lib` notifications (`lib.notify`, `exports.qbx_core:Notify`), progress bars and circles, text UI, alert dialogs, input dialogs, context menus, list menus, radial menus, and skill checks in Cortex's design without modifying third-party scripts. Start `ensure cortex-lib` before `ensure ox_lib` so every script's very first call renders in Cortex; run `/cortexox` in F8 to inspect live bridge status. If the legacy standalone `cortex-oxbridge` resource is still started, `cortex-lib` automatically yields to it so both never conflict.
+
+If Scully's emote menu opens once and then reports `No menu with id emotemenu_main_menu was found`, check the start order in `server.cfg`. Start `cortex-lib` first, then `ox_lib`, then `scully_emotemenu`. Restart the server and run `cortexox` in F8. Look for `menu: cortex-lib`, then open, close and reopen the menu with `/em`. If `ox_lib` starts first, list menus stay in the stock UI so they can reopen.
 
 To also route direct server `TriggerClientEvent('ox_lib:notify', ...)`, `TriggerClientEvent('ox_lib:defaultNotify', ...)`, and `TriggerClientEvent('ox_lib:alertDialog', ...)` events (used by `ox_inventory`, `ox_fuel`, `qbx_core` commands, and other server scripts) through Cortex instead of `ox_lib`, add one line directly above `client_scripts` in `ox_lib/fxmanifest.lua`:
 

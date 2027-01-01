@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.8.1 (2027-01-01)
+
+### Changed
+- `/cortexox` shows `menu: ox_lib` when `ox_lib` started first and its list menus stay in its own UI.
+
+### Fixed
+- When `ox_lib` started before `cortex-lib`, menus made with `lib.registerMenu` opened once and then failed with `No menu with id ... was found`. This broke `scully_emotemenu`. Those menus now stay in `ox_lib` and reopen normally. Start `cortex-lib` before `ox_lib` to get them in the Cortex style.
+
 ## 4.8.0 (2027-01-01)
 
 ### Added
