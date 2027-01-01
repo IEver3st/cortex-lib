@@ -1,4 +1,6 @@
-if not _VERSION:find('5.4') then
+local isEnhanced = IsGameEnhancedVersion and IsGameEnhancedVersion() or GetConvar('gamename', '') == 'gta5enhanced'
+
+if not isEnhanced and not _VERSION:find('5.4') then
     error('^1[cortex-lib] Lua 5.4 is required. Add `lua54 \'yes\'` to your fxmanifest.lua^0')
 end
 
