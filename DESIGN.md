@@ -75,6 +75,7 @@ cancel). Shared appearance (accent, surface opacity, motion, overlap avoidance) 
 | `progressSize` | `small`, `standard`, `large` | `--progress-scale` 0.85 / 1 / 1.2 |
 | `promptMarkers` | bool | Lua renderer: distant marker tier |
 | `promptScale` | `small`, `standard`, `large` | `--cx-prompt-scale` (world + screen prompts, help legend at 0.8x) |
+| `targetScale` | `small`, `standard`, `large` | `--cx-target-scale` 0.82 / 1 / 1.2 (`ox_target` list) |
 | `controlHints` | bool | `html[data-cx-hints]` legends |
 | `invertScroll` | bool | Lua renderer: prompt list scroll direction |
 

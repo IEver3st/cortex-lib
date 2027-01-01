@@ -41,7 +41,7 @@ const pause = { quickMenu: true, title: 'CORTEX', player: 'Browser player', zone
 // options, defaults). The bridge turns its preview values into cortex:prefs.
 const cortexDefaults = { uiScale: 100, textSize: 'standard', dynamic_accent: '#8fcbbf', dynamic_opacity: 92, dynamic_motion: 'system',
     dynamic_layout: true, controlHints: true, radialStyle: 'wheel', notifyPosition: 'right', notifyDuration: 'standard', notifyLimit: 5, notifyQuiet: false, notifySound: true,
-    notifySoundPreset: 'mp_idle_kick', promptMarkers: true, promptScale: 'standard', invertScroll: false, showPercent: true };
+    notifySoundPreset: 'mp_idle_kick', promptMarkers: true, promptScale: 'standard', targetScale: 'standard', invertScroll: false, showPercent: true };
 const labSounds = [['mp_idle_kick', 'MP Idle Kick', 'MP_IDLE_KICK'], ['mp_award', 'MP Award', 'MP_AWARD'], ['highlight_nav', 'Highlight Nav', 'HIGHLIGHT_NAV_UP_DOWN'],
     ['timer', 'Timer', 'TIMER'], ['atm_window', 'ATM Window', 'ATM_WINDOW']].map(([value, label, name]) => ({ value, label, name, set: 'HUD_FRONTEND_DEFAULT_SOUNDSET' }));
 const positionLabels = { right: 'Middle right', left: 'Middle left', 'top-right': 'Top right', 'top-left': 'Top left', top: 'Top centre', 'bottom-right': 'Bottom right', 'bottom-left': 'Bottom left', bottom: 'Bottom centre' };
@@ -63,6 +63,7 @@ export const cortexSettingsTab = { id: 'cortex', label: 'CORTEX', defaults: cort
         { key: 'notifySoundPreset', section: 'Notifications', type: 'soundList', label: 'Sound preset', description: 'The sound notifications use. Choosing one plays it.', options: labSounds, showWhen: { notifySound: true } },
         { key: 'promptMarkers', section: 'Prompts', type: 'toggle', label: 'Distant interaction markers', description: 'Show a small marker where you can interact before you are close enough to use it.' },
         { key: 'promptScale', section: 'Prompts', type: 'select', label: 'Prompt size', description: 'Size of interaction prompts and control hints, in the world and on screen.', options: [{ value: 'small', label: 'Small' }, { value: 'standard', label: 'Standard' }, { value: 'large', label: 'Large' }] },
+        { key: 'targetScale', section: 'Prompts', type: 'select', label: 'Target menu size', description: 'Size of the list shown when you hold the target key and look at something.', options: [{ value: 'small', label: 'Small' }, { value: 'standard', label: 'Normal' }, { value: 'large', label: 'Large' }] },
         { key: 'invertScroll', section: 'Prompts', type: 'toggle', label: 'Invert list scroll', description: 'Flip the mouse wheel direction when choosing between stacked prompts.' },
         { key: 'showPercent', section: 'Progress', type: 'toggle', label: 'Show percentage', description: 'Show how far along an action is next to progress bars and circles.' }
     ] };
@@ -312,6 +313,13 @@ add('inventory-ground', 'Inventory', 'ox_inventory / Pockets only', 'The ground 
 add('inventory-shop', 'Inventory', 'ox_inventory / Shop', 'Prices, an item currency, a sold out item and a grade-locked item.', invOpen({ id: 'shop', type: 'shop', label: 'Ammunation', slots: 4, groups: { police: 0 }, items: [invItem(1, 'ammo-9', undefined, 7, { price: 5 }), invItem(2, 'WEAPON_PISTOL', 0, 970, { price: 1200 }), invItem(3, 'radio', 2, 400, { price: 4, currency: 'steel' }), invItem(4, 'repairkit', 9, 2500, { price: 350, grade: 3 })] }));
 add('inventory-crafting', 'Inventory', 'ox_inventory / Crafting', 'One recipe that can be made and one with missing parts.', invOpen({ id: 'bench', type: 'crafting', label: 'Crafting Bench', slots: 2, items: [invItem(1, 'repairkit', 1, 2500, { ingredients: { steel: 4 }, duration: 5000 }), invItem(2, 'radio', 1, 400, { ingredients: { steel: 30, bandage: 1 } })] }));
 add('inventory-hud', 'Inventory', 'ox_inventory / Quick slots & notices', 'The quick slot bar with two item notices.', [invInit, bag('refreshSlots', { items: invLeft.items.map(item => ({ item, inventory: 'player' })) }), bag('toggleHotbar'), bag('itemNotify', [invLeft.items[2], 'ui_added', 2]), bag('itemNotify', [invLeft.items[4], 'ui_removed', 1250])]);
+const aim = data => m('oxTarget', data);
+const aimed = (options, zones = [], more = []) => [aim({ event: 'visible', state: true }), aim({ event: 'setTarget', options, zones }), ...more];
+const carOptions = [{ label: 'Toggle front driver door', icon: 'fa-solid fa-car-side' }, { label: 'Toggle hood', icon: 'fa-solid fa-car' }, { label: 'Hidden option', hide: true }, { label: 'Give keys', icon: 'fa-solid fa-key' }, { label: 'Search vehicle', icon: 'fa-solid fa-magnifying-glass' }];
+add('target-idle', 'Target', 'ox_target / Nothing in view', 'The ring alone while the target key is held.', [aim({ event: 'visible', state: true })]);
+add('target-vehicle', 'Target', 'ox_target / Vehicle', 'The wheel moves the selection and a click uses it. Steps to the second option, then uses it after 2 seconds.', aimed({ __global: carOptions }, [], [m('oxTarget', { event: 'step', delta: 1 }, 300), m('oxTarget', { event: 'use' }, 2000)]));
+add('target-zones', 'Target', 'ox_target / Zones and a submenu', 'A go back row, an icon colour, an unknown icon and a label with markup.', aimed({ __global: [{ label: 'Go back', icon: 'fa-solid fa-circle-chevron-left', name: 'builtin:goback' }] }, [[{ label: 'Open <b>evidence</b> locker', icon: 'fa-solid fa-vault', iconColor: '#d8ba82' }, { label: 'Feed the ghost', icon: 'fa-solid fa-ghost' }], [{ label: 'Check in &amp; change uniform', icon: 'fa-solid fa-shirt' }]]));
+add('target-long', 'Target', 'ox_target / Long list', 'Five rows show around the selection, which has a label that wraps.', aimed({ __global: [{ label: 'Show your identification card to the nearest officer at the front desk', icon: 'fa-solid fa-id-card' }, ...Array.from({ length: 27 }, (_, i) => ({ label: `Workbench option ${i + 1}`, icon: 'fa-solid fa-wrench' }))] }));
 add('ox-context', 'Menus', 'ox_lib / Context menu', 'Clickable Cortex context slip with Back button, inline markdown, progress meter, submenu chevron, disabled row and adjacent metadata panel.', [m('oxContextOpen', {
     session: 1,
     id: 'garage-context',

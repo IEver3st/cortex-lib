@@ -74,7 +74,7 @@ assert(api.getSetting('notifyLimit') == 5 and math.type(api.getSetting('notifyLi
 local expected = {
     uiScale = 100, textSize = 'standard', controlHints = true, notifyPosition = 'right',
     notifyDuration = 'standard', notifyLimit = 5, notifySound = true, notifySoundPreset = 'mp_idle_kick',
-    promptMarkers = true, promptScale = 'standard', invertScroll = false, showPercent = true,
+    promptMarkers = true, promptScale = 'standard', targetScale = 'standard', invertScroll = false, showPercent = true,
     volumetricLights = false,
 }
 for key, value in pairs(expected) do
@@ -100,7 +100,7 @@ for _, field in ipairs(open.data.tabs[1].fields) do
     assert(open.data.tabs[1].defaults[field.key] ~= nil, field.key .. ' has a default for per-row reset')
 end
 assert(sections.Interface and sections.Notifications and sections.Prompts and sections.Progress and sections.Graphics)
-assert(#keys == 22,'the Cortex tab lists exactly the built-in preferences')
+assert(#keys == 23,'the Cortex tab lists exactly the built-in preferences')
 assert(call('settingsReady', { session = open.data.session }).ok)
 
 -- Preview pushes prefs live and emits settingChanged; Cancel rolls both back.

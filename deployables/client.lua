@@ -10,6 +10,7 @@ local TRUNK_OPEN_RATIO = 0.6
 local TRUNK_OPEN_WAIT_MS = 1500
 local SCAN_MS = 400
 local SCAN_IDLE_MS = 1500
+local SCAN_BATCH = 40
 local RECONCILE_MS = 2000
 local REACH_HYSTERESIS = 0.5
 local LEAVE_SLACK = 1.5
@@ -456,6 +457,7 @@ local function scan()
 
     local pool = GetGamePool('CVehicle')
     for index = 1, #pool do
+        if index % SCAN_BATCH == 0 then Wait(0) end
         local vehicle = pool[index]
         local model = modelOf(vehicle)
         if model and NetworkGetEntityIsNetworked(vehicle) then

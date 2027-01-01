@@ -536,6 +536,7 @@ function App() {
         React.createElement(RadialMenu, { ...radial }),
         React.createElement(Menu, { ...menu, setMenu }),
         React.createElement(window.CortexInventory.Surface),
+        React.createElement(window.CortexTarget.Surface),
         React.createElement(window.CortexOxContext.Surface),
         React.createElement(MemoizedSettingsPanel, { ...settingsPanel, onClose: closeSettingsPanelLocal }),
         React.createElement(InteractionSurface, { hidden: settingsPanel.open }),

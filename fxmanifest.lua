@@ -3,7 +3,7 @@ games { 'gta5', 'gta5enhanced' }
 
 name 'cortex-lib'
 author 'GSDMODS/CORTEX'
-version '4.8.1'
+version '4.9.0'
 cortex_placement_api '1'
 -- Consumers read this to skip registering their own key for Settings.
 cortex_settings_key '1'
@@ -41,6 +41,7 @@ client_scripts {
     'oxbridge/radial.lua',
     'oxbridge/skillcheck.lua',
     'oxbridge/inventory.lua',
+    'oxbridge/target.lua',
     'oxbridge/status.lua',
     'deployables/client.lua',
     'client/debug_panel.lua',
@@ -63,6 +64,7 @@ files {
     'presentation-client.lua',
     'oxbridge/ox_lib_hook.lua',
     'oxbridge/ox_inventory_hook.lua',
+    'oxbridge/ox_target_hook.lua',
     'ui/dynamic-layout.js',
     'ui/dynamic-ui.js',
     'ui/dynamic-ui.css',
@@ -98,6 +100,8 @@ files {
     'ui/surfaces/interactions.js',
     'ui/surfaces/inventory.css',
     'ui/surfaces/inventory.js',
+    'ui/surfaces/target.css',
+    'ui/surfaces/target.js',
     'ui/surfaces/settings.css',
     'ui/surfaces/settings.js',
     'ui/surfaces/skins.css',
@@ -115,6 +119,12 @@ files {
     'ui/vendor/react.production.min.js',
     'ui/vendor/react-dom.production.min.js',
     'ui/vendor/LICENSE-react.txt',
+    'ui/vendor/fontawesome/all.min.css',
+    'ui/vendor/fontawesome/fa-solid-900.woff2',
+    'ui/vendor/fontawesome/fa-regular-400.woff2',
+    'ui/vendor/fontawesome/fa-brands-400.woff2',
+    'ui/vendor/fontawesome/fa-v4compatibility.woff2',
+    'ui/vendor/fontawesome/LICENSE.txt',
     'imports/notify/client.lua',
     'imports/notices/client.lua',
     'imports/callback/client.lua',

@@ -11,6 +11,7 @@ OxBridge.SURFACES = {
     'radial',
     'skillcheck',
     'inventory',
+    'target',
 }
 
 local VALID_SURFACES = {}

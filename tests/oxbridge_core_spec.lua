@@ -190,10 +190,10 @@ do
     env.loadScript('oxbridge/shared.lua')
 
     local expectedSurfaces = {
-        'notify', 'progress', 'textui', 'alert', 'input', 'context', 'menu', 'radial', 'skillcheck', 'inventory'
+        'notify', 'progress', 'textui', 'alert', 'input', 'context', 'menu', 'radial', 'skillcheck', 'inventory', 'target'
     }
     assert(type(env.OxBridge) == 'table', 'OxBridge global initialized')
-    assert(#env.OxBridge.SURFACES == #expectedSurfaces, 'all 10 surfaces present')
+    assert(#env.OxBridge.SURFACES == #expectedSurfaces, 'all 11 surfaces present')
     for i, s in ipairs(expectedSurfaces) do
         assert(env.OxBridge.SURFACES[i] == s, 'surface order mismatch at ' .. i)
         assert(env.OxBridge.enabled(s) == true, 'default all enables ' .. s)
@@ -839,7 +839,7 @@ do
     assert(report.oxPresent == true and report.oxState == 'started' and report.externalBridge == false)
     assert(report.startOrder == 'before_ox_lib')
     for _, s in ipairs(env.OxBridge.SURFACES) do
-        local expected = s == 'inventory' and 'off' or 'cortex-lib'
+        local expected = (s == 'inventory' or s == 'target') and 'off' or 'cortex-lib'
         assert(report.surfaces[s] == expected, 'surface report for ' .. s)
     end
     assert(report.exports.notify.first == true and report.exports.notify.surface == 'notify')

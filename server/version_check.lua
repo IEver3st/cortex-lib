@@ -7,7 +7,7 @@ local UPDATE_URL = 'https://gsdmods.com/scripts'
 
 -- Console colour persists across prints, so every line sets its own and resets.
 local BANNER = [==[
-^7     ▄████▄   ▒█████   ██▀███  ▄▄▄█████▓▓█████ ▒██   ██▒
+     ▄████▄   ▒█████   ██▀███  ▄▄▄█████▓▓█████ ▒██   ██▒
     ▒██▀ ▀█  ▒██▒  ██▒▓██ ▒ ██▒▓  ██▒ ▓▒▓█   ▀ ▒▒ █ █ ▒░
     ▒▓█    ▄ ▒██░  ██▒▓██ ░▄█ ▒▒ ▓██░ ▒░▒███   ░░  █   ░
     ▒▓▓▄ ▄██▒▒██   ██░▒██▀▀█▄  ░ ▓██▓ ░ ▒▓█  ▄  ░ █ █ ▒
@@ -67,7 +67,9 @@ local function report(status, body, installed)
 
     print(('^7[Cortex] My Version: [%s]'):format(installed or 'unknown'))
     print(('^7[Cortex] Latest Version: [%s]'):format(latestText or 'unknown'))
-    print(BANNER)
+    for line in BANNER:gmatch('(.-)\n') do
+        print('^7' .. line)
+    end
 
     if status ~= 200 then
         print(('^3[Cortex] Could not check for updates (HTTP %s).^7'):format(tostring(status)))

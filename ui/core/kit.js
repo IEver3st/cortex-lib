@@ -19,6 +19,7 @@
         showPercent: value => typeof value === 'boolean' ? value : undefined,
         promptMarkers: value => typeof value === 'boolean' ? value : undefined,
         promptScale: value => ['small', 'standard', 'large'].includes(value) ? value : undefined,
+        targetScale: value => ['small', 'standard', 'large'].includes(value) ? value : undefined,
         controlHints: value => typeof value === 'boolean' ? value : undefined,
         invertScroll: value => typeof value === 'boolean' ? value : undefined,
         radialStyle: value => value === 'wheel' || value === 'fan' ? value : undefined,
@@ -34,6 +35,7 @@
         showPercent: true,
         promptMarkers: true,
         promptScale: 'standard',
+        targetScale: 'standard',
         controlHints: true,
         invertScroll: false,
         radialStyle: 'wheel',
@@ -42,6 +44,7 @@
         progressSize: 'standard'
     });
     const PROMPT_SCALES = Object.freeze({ small: 0.88, standard: 1, large: 1.16 });
+    const TARGET_SCALES = Object.freeze({ small: 0.82, standard: 1, large: 1.2 });
     let prefs = DEFAULT_PREFS;
     const prefListeners = new Set();
 
@@ -50,6 +53,7 @@
         style.setProperty('--cx-scale', String(next.scale));
         style.setProperty('--cx-text', next.textSize === 'large' ? '1.14' : '1');
         style.setProperty('--cx-prompt-scale', String(PROMPT_SCALES[next.promptScale] || 1));
+        style.setProperty('--cx-target-scale', String(TARGET_SCALES[next.targetScale] || 1));
         document.documentElement.dataset.cxHints = next.controlHints ? 'on' : 'off';
     }
 

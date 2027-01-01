@@ -958,7 +958,8 @@ Settings are stored per-client with `SetResourceKvp` / `GetResourceKvpString` un
 | Notifications | Sound preset (`notifySoundPreset`) | MP Idle Kick | Dropdown + play | Shown while Sound is on; choosing one plays it. |
 | Prompts | Distant interaction markers (`promptMarkers`) | On | Toggle | Small marker for interactions that are near but not yet in reach. |
 | Prompts | Prompt size (`promptScale`) | Standard | Small / Standard / Large | Size of world and screen prompts and the controls legend. |
-| Prompts | Invert list scroll (`invertScroll`) | Off | Toggle | Flips the wheel direction in stacked prompt lists. |
+| Prompts | Target menu size (`targetScale`) | Normal | Small / Normal / Large | Size of the `ox_target` list (0.82 / 1 / 1.2). |
+| Prompts | Invert list scroll (`invertScroll`) | Off | Toggle | Flips the wheel direction in stacked prompt lists and the target menu. |
 | Progress | Show percentage (`showPercent`) | On | Toggle | Percent readout on progress bars and circles. |
 | Progress | Position (`progressPosition`) | Set by script | Set by script / Bottom / Middle / Top | Where progress bars and circles sit. `auto` keeps the `position` each `progressBar` call passes. |
 | Progress | Style (`progressStyle`) | Set by script | Set by script / Bar / Circle | Shows every action as a bar or a circle. `auto` keeps the style each call passes. |
@@ -971,7 +972,7 @@ A field in any registered tab may set `category = 'interface' | 'notifications' 
 
 `notifyDuration` is stored as the enum; the NUI receives the multiplier. A consumer tab that declares its own key with one of these names keeps its own value when that consumer calls `getSetting`/`setSetting`.
 
-The shared NUI receives `SendNUIMessage({ action = 'cortex:prefs', data = { prefs = { scale, textSize, notifyDuration, notifyLimit, showPercent, promptMarkers, promptScale, controlHints, invertScroll, radialStyle, progressPosition, progressStyle, progressSize } } })` when it posts `cortexPrefsReady` (once mounted, retried until answered), on every preview, on Discard/rollback, on Save/Apply and on `lib.setSetting`. `scale` is `uiScale / 100`; `notifyDuration` is 0.75 / 1 / 1.5. Shared appearance (`dynamic_*`) keeps flowing through `client/presentation.lua` → `dynamic-ui.js`.
+The shared NUI receives `SendNUIMessage({ action = 'cortex:prefs', data = { prefs = { scale, textSize, notifyDuration, notifyLimit, showPercent, promptMarkers, promptScale, targetScale, controlHints, invertScroll, radialStyle, progressPosition, progressStyle, progressSize } } })` when it posts `cortexPrefsReady` (once mounted, retried until answered), on every preview, on Discard/rollback, on Save/Apply and on `lib.setSetting`. `scale` is `uiScale / 100`; `notifyDuration` is 0.75 / 1 / 1.5. Shared appearance (`dynamic_*`) keeps flowing through `client/presentation.lua` → `dynamic-ui.js`.
 
 Skins: `exports['cortex-lib']:setPresentationDesign(id)` restyles progress and text UI for a HUD design. Notifications and recent notices use the same layout across designs. `id` is `'cortex'` (the default frameless look), `'leonida'` (flat dark cards, upright caps) or `'vi'` (translucent cards, round coins, sentence-case titles); anything else returns `false, 'invalid_design'`. The last resource to set it owns it; `nil` from that owner hands it back, and it clears when that owner stops. The design reaches the NUI as `html[data-cx-design]` through the presentation profile. cortex-hud sets it from its active design unless `Config.LibSkin = false`.
 

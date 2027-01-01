@@ -185,7 +185,15 @@ const MENU_ICON_PATHS = {
     'circle-dot': 'M10 3.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13ZM10 9.2a.8.8 0 1 1 0 1.6.8.8 0 0 1 0-1.6Z',
     tag: 'M3.5 10.5V4h6.5l6.5 6.5-6.5 6.5ZM7 7.2v.1',
     hashtag: 'M7.5 4 6 16M14 4l-1.5 12M4 8h12M3.5 12.5h12',
-    window: 'M3.5 4.5h13v11h-13ZM3.5 8h13'
+    window: 'M3.5 4.5h13v11h-13ZM3.5 8h13',
+    clipboard: 'M5 4.5h10V17H5ZM8 3h4v3H8ZM8 9.5h4M8 12.5h4',
+    shirt: 'M7.5 3.5 3 6l1.5 3.5 1.5-.7V16.5h8V8.8l1.5.7L17 6l-4.5-2.5a2.5 2.5 0 0 1-5 0Z',
+    utensils: 'M6 3v4.5M4 3v3a2 2 0 0 0 4 0V3M6 8v9M13.5 17V3c-2 1-2.8 3.5-2.8 6.5h2.8',
+    scissors: 'M5.5 3.8a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM5.5 12.2a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM7.2 7 16.5 14M7.2 13 16.5 6',
+    vault: 'M3.5 3.5h13v12h-13ZM10 7a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM5.5 15.5v2M14.5 15.5v2',
+    gun: 'M3 6h14v3.5h-6l-1 2.5H8l-1 4.5H3.5L5 9.5H3Z',
+    handcuffs: 'M6 9a3.3 3.3 0 1 1 0 6.6A3.3 3.3 0 0 1 6 9ZM14 9a3.3 3.3 0 1 1 0 6.6A3.3 3.3 0 0 1 14 9ZM6 9l2.5-4h3L14 9',
+    cart: 'M2.5 4H5l1.8 8.5h8L16.5 6.5H5.6M8 15.8v.1M13.5 15.8v.1'
 };
 
 const MENU_ICON_ALIASES = {
@@ -226,7 +234,15 @@ const MENU_ICON_ALIASES = {
     'hand-pointer': 'hand', 'hand-point-up': 'hand',
     bullseye: 'circle-dot', 'dot-circle': 'circle-dot',
     tags: 'tag', ticket: 'tag', label: 'tag',
-    'window-maximize': 'window'
+    'window-maximize': 'window',
+    'clipboard-list': 'clipboard', 'clipboard-check': 'clipboard', file: 'clipboard', 'file-lines': 'clipboard',
+    tshirt: 'shirt', vest: 'shirt', clothes: 'shirt', burger: 'utensils', 'pizza-slice': 'utensils', 'mug-hot': 'utensils',
+    'hand-point-down': 'hand', 'hand-holding-dollar': 'money', 'sack-dollar': 'money', 'money-check': 'money', 'money-bills': 'money',
+    gavel: 'wrench', 'sign-in-alt': 'arrow-right', 'right-to-bracket': 'arrow-right', 'sign-out-alt': 'arrow-left', 'right-from-bracket': 'arrow-left',
+    'truck-ramp-box': 'box', warehouse: 'house', hospital: 'house', building: 'house', store: 'house', taxi: 'car', 'truck-fast': 'car', 'car-on': 'car',
+    'walkie-talkie': 'volume', stethoscope: 'heart', 'user-lock': 'lock', 'user-secret': 'user', male: 'user', 'people-carry': 'user', 'person-walking': 'user',
+    'cart-shopping': 'cart', 'shopping-cart': 'cart', 'basket-shopping': 'cart', 'shopping-basket': 'cart', 'bag-shopping': 'cart',
+    'circle-chevron-left': 'chevron-left', 'circle-chevron-right': 'chevron-right', 'link-slash': 'handcuffs', 'gun-squirt': 'gun', 'person-rifle': 'gun'
 };
 
 function resolveMenuIcon(value) {

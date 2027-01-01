@@ -1,5 +1,20 @@
 # Changelog
 
+## 4.9.0 (2027-01-01)
+
+### Added
+- `ox_target` UI replacement. Hold the target key, scroll to choose an option and click to use it. Submenus and icon colours work, and every Font Awesome Free icon name shows its own icon.
+- One-line hook setup: add `client_script '@cortex-lib/oxbridge/ox_target_hook.lua'` above `client_scripts` in `ox_target/fxmanifest.lua`.
+- `target` surface option for `cortex_ox_replace`. If you use a comma-separated list, add `target` to it.
+- **Target menu size** setting with Small, Normal and Large.
+
+### Changed
+- World prompts no longer leave a player check running in the background after the first prompt appears.
+- The check for vehicles with deployable parts is spread over several frames in busy areas.
+
+### Fixed
+- The Cortex logo now lines up in server consoles that add a timestamp or resource name to each message.
+
 ## 4.8.1 (2027-01-01)
 
 ### Changed

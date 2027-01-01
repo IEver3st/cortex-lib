@@ -263,7 +263,9 @@ end
 local characterSelect = LocalPlayer and LocalPlayer.state and LocalPlayer.state.cortexCharacterSelect == true or false
 local inventoryOpen = LocalPlayer and LocalPlayer.state and LocalPlayer.state.invOpen == true or false
 local suppressed = characterSelect or inventoryOpen
-local worldSuppressed = LocalPlayer and LocalPlayer.state and LocalPlayer.state.cortexMinigame == true or false
+local minigame = LocalPlayer and LocalPlayer.state and LocalPlayer.state.cortexMinigame == true or false
+local targeting = false
+local worldSuppressed = minigame
 
 -- List selection and registry preference, by descriptor key (never handles).
 local selectedKey = nil
@@ -846,12 +848,8 @@ local function projectPoint(x, y, z)
     return onScreen, screenX, screenY
 end
 
--- Returns a ped that exists, or nil. The cache can trail a respawn or model
--- swap by up to 100ms, so a stale handle falls back to PlayerPedId.
 local function getPlayerPed()
-    local ped = playerCache and playerCache.ped or nil
-    if type(ped) == 'number' and ped > 0 and DoesEntityExist(ped) then return ped end
-    ped = PlayerPedId()
+    local ped = PlayerPedId()
     if type(ped) == 'number' and ped > 0 and DoesEntityExist(ped) then return ped end
     return nil
 end
@@ -926,10 +924,8 @@ local function readWheel()
     _DisableControlAction(0, 15, true)
     _DisableControlAction(0, 16, true)
     _DisableControlAction(0, 17, true)
-    if not playerCache or playerCache.vehicle ~= 0 then
-        _DisableControlAction(0, 99, true)
-        _DisableControlAction(0, 115, true)
-    end
+    _DisableControlAction(0, 99, true)
+    _DisableControlAction(0, 115, true)
     _DisableControlAction(0, 261, true)
     _DisableControlAction(0, 262, true)
 
@@ -1846,6 +1842,18 @@ local function updateSuppressed()
     refresh(true)
 end
 
+local function updateWorldSuppressed()
+    local nextSuppressed = minigame or targeting
+    if nextSuppressed == worldSuppressed then return end
+    worldSuppressed = nextSuppressed
+    refresh(true)
+end
+
+AddEventHandler('cortex-lib:oxTarget:visible', function(visible)
+    targeting = visible == true
+    updateWorldSuppressed()
+end)
+
 if type(AddStateBagChangeHandler) == 'function' then
     -- Fires before the bag applies the value, so read it from the argument.
     AddStateBagChangeHandler('cortexCharacterSelect', nil, function(bagName, _, value)
@@ -1862,10 +1870,8 @@ if type(AddStateBagChangeHandler) == 'function' then
 
     AddStateBagChangeHandler('cortexMinigame', nil, function(bagName, _, value)
         if bagName ~= ('player:%s'):format(GetPlayerServerId(PlayerId())) then return end
-        local nextSuppressed = value == true
-        if nextSuppressed == worldSuppressed then return end
-        worldSuppressed = nextSuppressed
-        refresh(true)
+        minigame = value == true
+        updateWorldSuppressed()
     end)
 end
 

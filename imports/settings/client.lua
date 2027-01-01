@@ -235,6 +235,7 @@ local cortexDefaults = {
     notifySoundPreset = DEFAULT_NOTIFY_SOUND_PRESET,
     promptMarkers = true,
     promptScale = 'standard',
+    targetScale = 'standard',
     invertScroll = false,
     showPercent = true,
     progressPosition = 'auto',
@@ -349,8 +350,16 @@ local cortexFields = {
         },
     },
     {
+        key = 'targetScale', section = SECTION_PROMPTS, type = 'select', label = 'Target menu size',
+        description = 'Size of the list shown when you hold the target key and look at something. Small is 82% and Large is 120% of Normal, on top of Interface size.',
+        options = {
+            { value = 'small', label = 'Small' }, { value = 'standard', label = 'Normal' },
+            { value = 'large', label = 'Large' },
+        },
+    },
+    {
         key = 'invertScroll', section = SECTION_PROMPTS, type = 'toggle', label = 'Invert list scroll',
-        description = 'When several prompts stack on one spot, the mouse wheel picks between them. On flips the direction, so scrolling down moves up the list.',
+        description = 'When several prompts stack on one spot, the mouse wheel picks between them, as it does in the target menu. On flips the direction, so scrolling down moves up the list.',
     },
     {
         key = 'showPercent', section = SECTION_PROGRESS, type = 'toggle', label = 'Show percentage',
@@ -435,7 +444,7 @@ if radialStyleDefault == 'wheel' or radialStyleDefault == 'fan' then cortexDefau
 local NOTIFY_DURATION_SCALE = { short = 0.75, standard = 1.0, long = 1.5 }
 local PREF_KEYS = {
     uiScale = true, textSize = true, notifyDuration = true, notifyLimit = true, showPercent = true,
-    promptMarkers = true, promptScale = true, controlHints = true, invertScroll = true, radialStyle = true,
+    promptMarkers = true, promptScale = true, targetScale = true, controlHints = true, invertScroll = true, radialStyle = true,
     progressPosition = true, progressStyle = true, progressSize = true,
 }
 local PROGRESS_POSITIONS = { bottom = true, middle = true, top = true }
@@ -1482,6 +1491,8 @@ local function buildUiPrefs()
         promptMarkers = cortexSettings.promptMarkers ~= false,
         promptScale = (cortexSettings.promptScale == 'small' or cortexSettings.promptScale == 'large')
             and cortexSettings.promptScale or 'standard',
+        targetScale = (cortexSettings.targetScale == 'small' or cortexSettings.targetScale == 'large')
+            and cortexSettings.targetScale or 'standard',
         controlHints = cortexSettings.controlHints ~= false,
         invertScroll = cortexSettings.invertScroll == true,
         radialStyle = cortexSettings.radialStyle == 'fan' and 'fan' or 'wheel',
