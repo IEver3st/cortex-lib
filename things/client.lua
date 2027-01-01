@@ -409,11 +409,7 @@ local function updateLook(ped)
     lookEntity = target
 end
 
-local function scan()
-    local ped = PlayerPedId()
-    local origin = GetEntityCoords(ped)
-    local px, py, pz = origin.x, origin.y, origin.z
-
+local function validate()
     for _ = 1, math.min(VALIDATE_PER_SCAN, #instances) do
         if #instances == 0 then break end
         cursor = cursor % #instances + 1
@@ -430,6 +426,12 @@ local function scan()
             end
         end
     end
+end
+
+local function scan()
+    local ped = PlayerPedId()
+    local origin = GetEntityCoords(ped)
+    local px, py, pz = origin.x, origin.y, origin.z
 
     local sx, sy, sz = px - scanX, py - scanY, pz - scanZ
     local step = math.sqrt(sx * sx + sy * sy + sz * sz)
@@ -553,7 +555,11 @@ local function ensureScan()
     scanning = true
     CreateThread(function()
         while #instances > 0 do
-            Wait(scan())
+            local delay = scan()
+            local half = delay // 2
+            Wait(half)
+            validate()
+            Wait(delay - half)
         end
         if #nearList > 0 then
             local owners = {}

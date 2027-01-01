@@ -414,6 +414,14 @@ local function jobOf(src)
     return job, current, data
 end
 
+local function syncEsxDuty(src, job)
+    if type(job) ~= 'table' or type(job.onDuty) ~= 'boolean' then return end
+    try(function()
+        local state = Player(src).state
+        if state['cortex:onDuty'] ~= job.onDuty then state:set('cortex:onDuty', job.onDuty, true) end
+    end)
+end
+
 local function esxDutyState(src, job)
     local ok, bag = try(function() return Player(src).state['cortex:onDuty'] end)
     if ok and type(bag) == 'boolean' then return bag end
@@ -595,6 +603,12 @@ function framework.setDuty(src, onDuty)
             return ok
         end
     elseif current == 'esx' then
+        local job = found.job
+        if type(job) == 'table' and type(job.onDuty) == 'boolean' and found.setJob then
+            if job.onDuty ~= onDuty then return (try(found.setJob, job.name, job.grade, onDuty)) end
+            syncEsxDuty(src, job)
+            return true
+        end
         local ok = try(function() Player(src).state:set('cortex:onDuty', onDuty, true) end)
         if ok then fireHandlers(dutyHandlers, src, onDuty) end
         return ok
@@ -1764,8 +1778,11 @@ wire = function()
         emitMoneyChange(src, moneyType, delta, nil, reason, actionType)
     end)
 
-    AddEventHandler('esx:playerLoaded', function(src)
-        if kind() == 'esx' and trusted(src) then markLoaded(src) end
+    AddEventHandler('esx:playerLoaded', function(src, loadedPlayer)
+        if kind() == 'esx' and trusted(src) then
+            syncEsxDuty(validSource(src), type(loadedPlayer) == 'table' and loadedPlayer.job or nil)
+            markLoaded(src)
+        end
     end)
     AddEventHandler('esx:playerLogout', function(src)
         if kind() == 'esx' and trusted(src) then markUnloaded(src, 'logout') end
@@ -1773,9 +1790,13 @@ wire = function()
     AddEventHandler('esx:playerDropped', function(src, reason)
         if kind() == 'esx' and trusted(src) then markUnloaded(src, reason == 'esx_player_logout' and 'logout' or 'drop') end
     end)
-    AddEventHandler('esx:setJob', function(src, job)
+    AddEventHandler('esx:setJob', function(src, job, lastJob)
         if kind() == 'esx' and trusted(src) then
+            syncEsxDuty(validSource(src), job)
             fireHandlers(jobHandlers, validSource(src), job)
+            if type(job) == 'table' and type(lastJob) == 'table' and type(job.onDuty) == 'boolean' and job.onDuty ~= lastJob.onDuty then
+                fireHandlers(dutyHandlers, validSource(src), job.onDuty)
+            end
         end
     end)
     AddEventHandler('esx:addAccountMoney', function(src, accountName, amount, reason)

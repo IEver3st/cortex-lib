@@ -33,8 +33,8 @@ For installation and player settings, read the [customer guide](../README.md). T
 
 ## Requirements
 
-- **FiveM** `cerulean` (fx_version `cerulean`, game `gta5`)
-- **Lua 5.4** — every dependent resource must have `lua54 'yes'` in its `fxmanifest.lua`
+- **FiveM** `cerulean` (fx_version `cerulean`, games `gta5` and `gta5enhanced`)
+- **Lua 5.4** — every dependent resource must have `lua54 'yes'` in its `fxmanifest.lua`. GTA V Enhanced runs Lua 5.5, which the library also accepts; `lib.isEnhanced` is `true` there
 - **cortex-lib must start first** — before any resource that uses `lib`
 
 ---
@@ -70,6 +70,17 @@ shared_script '@cortex-lib/init.lua'
 ```
 
 That's it. `lib` and `cache` are now available globally in that resource.
+
+### Scripts that also use ox_lib
+
+`cortex-lib` and `ox_lib` both set the global `lib`, and the one loaded last replaces the other. If a script uses `ox_lib`, load only `@ox_lib/init.lua` and call the Cortex interface through exports. They take the same arguments as the matching `lib` functions:
+
+```lua
+exports['cortex-lib']:showInteraction({ id = 'shop', key = 'E', label = 'Open shop' })
+exports['cortex-lib']:hideInteraction('shop')
+```
+
+`cortex-lib` must still start before the script.
 
 > [!CAUTION]
 > If `lua54 'yes'` is missing, cortex-lib will throw on load.
@@ -286,7 +297,7 @@ Added in framework v2 (cortex-lib 4.6.0, `lib.framework.version == 2`, also the 
 | `jobs()`, `gangs()` | The framework's job and gang definitions (gangs on Qbox and QBCore) |
 | `gradeOf(definition, level)`, `isBossGrade(grade)` | The grade entry for a level; whether it is a boss grade |
 | `memberships(source or player)` | Every job and gang the player holds: `{ kind, name, label, level, gradeName, isboss, bankAuth }` |
-| `setDuty(source, onDuty)` | `true` when set. On ESX duty is the `cortex:onDuty` state bag |
+| `setDuty(source, onDuty)` | `true` when set. On ESX it uses the job's own `onDuty` when that version has it, and keeps the `cortex:onDuty` state bag in step |
 | `dutyCount(filter, fallbackJobs?)` | On-duty players for a job name or type (`'leo'`, `'ems'`) |
 | `dutyPlayers(jobName)` | `label, { { src, name, grade, level } }` sorted by grade |
 | `onJobChanged(handler)`, `onDutyChanged(handler)` | `handler(source, job)`; `handler(source, onDuty)` |
@@ -953,6 +964,8 @@ Settings are stored per-client with `SetResourceKvp` / `GetResourceKvpString` un
 | Progress | Style (`progressStyle`) | Set by script | Set by script / Bar / Circle | Shows every action as a bar or a circle. `auto` keeps the style each call passes. |
 | Progress | Size (`progressSize`) | Standard | Small / Standard / Large | Scales progress bars and circles (0.85 / 1 / 1.2). |
 | Graphics | Volumetric lights (`volumetricLights`) | Off | Toggle | Visible beams for lamps that opt in through `lib.volumetric.playerEnabled()` (cortex-flashlight, gsd-arges). cortex-polcam ignores it. The description warns that the frame-rate cost varies by hardware, graphics settings and lights on screen. |
+
+Server defaults: `setr cortex_default:<tabId>:<key> "<value>"` replaces the default of any visible field except `buttons`, in the built-in tab (`cortex`) or a registered one. It is read when cortex-lib starts for the built-in tab and when a tab registers for the rest, so set it before `ensure cortex-lib`. Toggles take `true`/`false`, `1`/`0` or `on`/`off`; other fields take the stored option or number. The value must pass the field's own validation, otherwise the script default stays and F8 names the convar. A stored player value always wins. `getSetting`, `getTabSetting` and the `defaults` in `getSettingsSchema()` return the server default without any change in the consumer. `cortex_default:cortex:dynamic_accent` takes priority over `cortex_lib_accent_default`, and `cortex_default:cortex:radialStyle` over `cortex_lib_radial_style`. `/cortexsettings defaults` prints the local player's changed values, plus any server defaults already set, as `setr` lines in F8.
 
 A field in any registered tab may set `category = 'interface' | 'notifications' | 'prompts' | 'progress' | 'map'`. A settings host (cortex-pause) lists that field in the matching tab instead of under Scripts; the value still belongs to the script that registered it. Other values are ignored.
 

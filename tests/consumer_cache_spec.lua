@@ -1,5 +1,6 @@
 -- Consumer loader (root init.lua): the ped/vehicle/seat worker starts only
 -- when a consumer first reads one of those fields.
+function GetConvar(_, fallback) return fallback end
 local threads, ped, vehicle, pedReads = {}, 11, 0, 0
 
 function IsDuplicityVersion() return false end

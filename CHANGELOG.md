@@ -1,5 +1,22 @@
 # Changelog
 
+## 4.8.0 (2027-01-01)
+
+### Added
+- Server owners can change the default of any setting in the Cortex tab or a script's tab with `setr cortex_default:<tab>:<setting> "<value>"`. Settings a player has already saved keep their value.
+- `/cortexsettings defaults` prints your changed settings in F8 as `setr` lines for `server.cfg`.
+- GTA V Enhanced: the manifest lists `gta5enhanced`, and the library loads on Lua 5.5 there instead of stopping with a version error. Contributed by Dominic in pull request #2.
+- `lib.isEnhanced` is `true` on GTA V Enhanced, on the client and the server.
+
+## 4.7.1 (2026-12-30)
+
+### Changed
+- `lib.framework.isIncapacitated` on the client no longer copies the whole player record on every call on Qbox. It keeps the states it needs and follows their change events.
+- `lib.thing` spreads its object checks over two shorter steps, which lowers the peak frame cost in busy areas.
+
+### Fixed
+- On ESX versions with built-in job duty, `lib.framework.setDuty` changes that duty too, and duty changed by ESX or another script reaches `lib.framework`. Before, the two could disagree.
+
 ## 4.7.0 (2026-12-24)
 
 ### Added

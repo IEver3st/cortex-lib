@@ -255,20 +255,55 @@ function framework.vitals()
     return tonumber(hunger), tonumber(thirst), tonumber(stress)
 end
 
+local CONDITION_KEYS = { 'isdead', 'inlaststand', 'ishandcuffed' }
+local CONDITION_MS = 5000
+local condition
+
+RegisterNetEvent('qbx_core:client:onSetMetaData', function(key, _, value)
+    if condition and condition[key] ~= nil then condition[key] = value == true end
+end)
+RegisterNetEvent('QBCore:Client:OnPlayerLoaded', function() condition = nil end)
+RegisterNetEvent('QBCore:Client:OnPlayerUnload', function() condition = nil end)
+RegisterNetEvent('qbx_core:client:playerLoggedOut', function() condition = nil end)
+
+local FLAGS = { 'isDead', 'dead', 'inLaststand', 'laststand', 'isCuffed', 'isHandcuffed', 'handcuffed', 'cuffed', 'isEscorted' }
+local flags
+
+local function flagged()
+    if not flags then
+        local me = GetPlayerServerId(PlayerId())
+        if not LocalPlayer or me <= 0 then return false end
+        local state = LocalPlayer.state
+        flags = {}
+        for index = 1, #FLAGS do
+            local name = FLAGS[index]
+            flags[name] = state[name] == true
+            AddStateBagChangeHandler(name, ('player:%d'):format(me), function(_, _, value) flags[name] = value == true end)
+        end
+    end
+    for index = 1, #FLAGS do
+        if flags[FLAGS[index]] then return true end
+    end
+    return false
+end
+
+local function impaired()
+    if kind() == 'qbx' and condition and GetGameTimer() - condition.at < CONDITION_MS and isLoaded() then
+        return condition.isdead or condition.inlaststand or condition.ishandcuffed
+    end
+    condition = nil
+    local data, current = rawData()
+    if not data or (current ~= 'qbx' and current ~= 'qb') or type(data.metadata) ~= 'table' then return false end
+    local fresh = { at = GetGameTimer() }
+    for _, key in ipairs(CONDITION_KEYS) do fresh[key] = data.metadata[key] == true end
+    if current == 'qbx' then condition = fresh end
+    return fresh.isdead or fresh.inlaststand or fresh.ishandcuffed
+end
+
 function framework.isIncapacitated()
     local ped = PlayerPedId()
     if ped ~= 0 and (IsEntityDead(ped) or IsPedFatallyInjured(ped)) then return true end
-    local st = LocalPlayer and LocalPlayer.state
-    if st and (st.isDead == true or st.dead == true or st.inLaststand == true or st.laststand == true
-        or st.isCuffed == true or st.isHandcuffed == true or st.handcuffed == true or st.cuffed == true or st.isEscorted == true) then
-        return true
-    end
-    local data, current = rawData()
-    if data and (current == 'qbx' or current == 'qb') and type(data.metadata) == 'table' then
-        local meta = data.metadata
-        if meta.isdead == true or meta.inlaststand == true or meta.ishandcuffed == true then return true end
-    end
-    return false
+    return flagged() or impaired()
 end
 
 function framework.itemCount(name)

@@ -3,7 +3,7 @@ games { 'gta5', 'gta5enhanced' }
 
 name 'cortex-lib'
 author 'GSDMODS/CORTEX'
-version '4.7.0'
+version '4.8.0'
 cortex_placement_api '1'
 -- Consumers read this to skip registering their own key for Settings.
 cortex_settings_key '1'

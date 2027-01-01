@@ -1,4 +1,5 @@
 -- Real shared module, deterministic native stubs. No live FiveM claim.
+function GetConvar(_, fallback) return fallback end
 local present, owned, networked, count = true, true, true, 6
 local writes, reads, forbidden = {}, {}, 0
 function DoesEntityExist(entity) return present and entity == 2 end

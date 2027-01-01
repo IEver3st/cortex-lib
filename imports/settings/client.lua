@@ -8,6 +8,7 @@ local DeleteResourceKvp = DeleteResourceKvp
 local CURRENT_RESOURCE = GetCurrentResourceName()
 local SETTINGS_PREFIX = 'cortex:'
 local CORTEX_TAB_ID = 'cortex'
+local SERVER_DEFAULT_CONVAR = 'cortex_default:%s:%s'
 local MAX_TABS = 32
 local MAX_FIELDS = 128
 local MAX_OPTIONS = 64
@@ -409,7 +410,8 @@ local function applyServerAccents()
         local label, hex = entry:match('^%s*(.-)%s*=%s*(#%x%x%x%x%x%x)%s*$')
         if label and label ~= '' and #label <= 24 and not label:find('%c') then add(hex, label) end
     end
-    local default = GetConvar('cortex_lib_accent_default', ''):lower()
+    local default = GetConvar(SERVER_DEFAULT_CONVAR:format(CORTEX_TAB_ID, 'dynamic_accent'),
+        GetConvar('cortex_lib_accent_default', '')):lower()
     local hasDefault = default:match(ACCENT_HEX_PATTERN) ~= nil
     if #merged == 0 and not hasDefault then return end
     if hasDefault and not seen[default] then
@@ -989,6 +991,46 @@ local function findCortexField(key)
     return nil
 end
 
+local SERVER_BOOLEANS = { ['true'] = true, ['1'] = true, on = true, ['false'] = false, ['0'] = false, off = false }
+
+local function parseServerDefault(field, raw)
+    if field.type == 'toggle' then return SERVER_BOOLEANS[raw:lower()] end
+    if field.type == 'slider' then return tonumber(raw) end
+    if field.type == 'select' or field.type == 'color' or field.type == 'soundList' then
+        for _, option in ipairs(field.options or {}) do
+            local value = option.value
+            if tostring(value) == raw or (type(value) == 'number' and tonumber(raw) == value) then return value end
+        end
+        return customColor(field, raw)
+    end
+    if field.type == 'text' or field.type == 'input' then return raw end
+    return nil
+end
+
+local warnedServerDefaults = {}
+local function applyServerDefaults(tabId, fields, defaults)
+    local applied = {}
+    for index = 1, #fields do
+        local field = fields[index]
+        local convar = SERVER_DEFAULT_CONVAR:format(tabId, field.key)
+        local raw = field.type ~= 'buttons' and GetConvar(convar, '') or ''
+        if raw ~= '' then
+            local value = parseServerDefault(field, raw)
+            if value ~= nil and fieldAcceptsValue(field, value) then
+                defaults[field.key] = value
+                applied[field.key] = true
+            elseif not warnedServerDefaults[convar] then
+                warnedServerDefaults[convar] = true
+                print(('^3[cortex-lib]^7 %s "%s" is not a valid value for %s; using the script default.'):format(
+                    convar, raw, field.label or field.key))
+            end
+        end
+    end
+    return applied
+end
+
+local cortexServerDefaults = applyServerDefaults(CORTEX_TAB_ID, cortexFields, cortexDefaults)
+
 -- Stored values are untrusted: an edited or stale KVP falls back to the default.
 local function reloadCortexSettings()
     for key, defaultValue in pairs(cortexDefaults) do
@@ -1181,6 +1223,7 @@ local function registerTab(tab, resourceName)
 
     ensureRegisteredOrder(tab.id)
     tab.resource = owner
+    tab.serverDefaults = applyServerDefaults(tab.id, tab.fields, tab.defaults)
     reloadTabValues(tab)
     registeredTabs[tab.id] = tab
     rebuildSettingIndex()
@@ -2328,7 +2371,36 @@ exports('getSettingsSchema', lib.getSettingsSchema)
 exports('setHostedSetting', lib.setHostedSetting)
 exports('runHostedAction', lib.runHostedAction)
 
-RegisterCommand('cortexsettings', function()
+local function printServerDefaults()
+    refreshDiscoveredSettingsTabs(true)
+    local lines = {}
+    local function collect(tabId, fields, defaults, values, serverDefaults)
+        for index = 1, #fields do
+            local key = fields[index].key
+            local value = values[key]
+            if value ~= nil and (value ~= defaults[key] or serverDefaults[key]) then
+                local text = serializeStoredValue(value)
+                if text ~= '' and not text:find('["%c]') then
+                    lines[#lines + 1] = ('setr %s "%s"'):format(SERVER_DEFAULT_CONVAR:format(tabId, key), text)
+                end
+            end
+        end
+    end
+    collect(CORTEX_TAB_ID, cortexFields, cortexDefaults, cortexSettings, cortexServerDefaults)
+    for index = 1, #registeredOrder do
+        local tab = registeredTabs[registeredOrder[index]]
+        if tab then collect(tab.id, tab.fields, tab.defaults, tab.values, tab.serverDefaults) end
+    end
+    if #lines == 0 then
+        print('^3[cortex-lib]^7 Your settings match the defaults. Change and save some first.')
+        return
+    end
+    print('^2[cortex-lib]^7 Put these in server.cfg above ensure cortex-lib:')
+    for index = 1, #lines do print(lines[index]) end
+end
+
+RegisterCommand('cortexsettings', function(_, args)
+    if args and args[1] == 'defaults' then return printServerDefaults() end
     lib.openSettings()
 end, false)
 -- I opens Settings on every server, with or without cortex-hud. Players rebind

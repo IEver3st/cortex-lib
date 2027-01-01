@@ -2,7 +2,7 @@
 
 Shared UI and Lua utilities for FiveM resources, maintained by Ever3st and GSD Modifications.
 
-[![Version 4.7.0](https://img.shields.io/badge/version-4.7.0-blue?style=flat-square)](https://github.com/IEver3st/cortex-lib/releases)
+[![Version 4.8.0](https://img.shields.io/badge/version-4.8.0-blue?style=flat-square)](https://github.com/IEver3st/cortex-lib/releases)
 ![Cortex Lib: menus, radial menus and interaction prompts](https://raw.githubusercontent.com/IEver3st/cortex-lib/main/marketing/2026-09-27/final/01-cortex-lib.png)
 
 **[Download cortex-lib.zip](https://github.com/IEver3st/cortex-lib/releases/latest/download/cortex-lib.zip)** · [Release notes](https://github.com/IEver3st/cortex-lib/releases) · [API reference](https://github.com/IEver3st/cortex-lib/blob/main/docs/api.md) · [Report a problem](https://github.com/IEver3st/cortex-lib/issues)
@@ -131,6 +131,28 @@ Players press **I** (or run `/cortexsettings`) for the library and registered re
 
 Changes can preview while the menu is open. **Apply** saves and keeps it open; **Save & Resume** saves and closes; **Discard & Resume** restores the values from opening or the latest Apply. Closing with Escape discards unsaved changes. Preferences live in the player's client KVP storage and survive resource updates.
 
+### Change the defaults for new players
+
+A server can set the default for any setting in the Cortex tab or a script's tab. In-game:
+
+1. Open `/cortexsettings`, set everything the way you want new players to have it and save.
+2. Run `cortexsettings defaults` in F8. It prints one `setr` line for each setting you changed.
+3. Paste the lines into `server.cfg` above `ensure cortex-lib` and restart the server.
+
+```cfg
+setr cortex_default:cortex:notifyPosition "top-right"
+setr cortex_default:cortex:uiScale "110"
+setr cortex_default:cortex-hud:hud_speedUnit "kph"
+
+ensure cortex-lib
+```
+
+Each line is `setr cortex_default:<tab>:<setting> "<value>"`. Toggles take `true` or `false`. Copy the tab and setting names from the printed lines, because a tab's name can differ from its resource folder. Players with a saved value for a setting keep it. Everyone else gets yours, and resetting a setting returns to it. A value the setting does not accept is ignored and named in the player's F8 console.
+
+This covers every tab registered with `cortex-lib`. Key bindings, GTA's own settings and the Map and Pause menu rows that belong to `cortex-pause` are separate.
+
+### Server options
+
 The optional Cortex quick menu is disabled by default. Configure it before the resource starts:
 
 ```cfg
@@ -170,6 +192,7 @@ Only the server controls the quick-menu switch. Players use FiveM's native keybi
 | Command | Behavior |
 | --- | --- |
 | `/cortexsettings` | Opens shared settings. Bound to I; players rebind it in Settings > Key Bindings > FiveM, and `setr cortex_lib_settings_key <key>` changes the default for new players. |
+| `/cortexsettings defaults` | Prints your changed settings in F8 as `setr` lines for `server.cfg`. |
 | `/cortexpause` | Opens the quick menu when enabled; otherwise opens settings. |
 | `/cortexnative` | Opens the native map/pause frontend when input is available. |
 

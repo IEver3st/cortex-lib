@@ -1,3 +1,4 @@
+function GetConvar(_, fallback) return fallback end
 local function assertEqual(actual, expected, message)
     if actual ~= expected then
         error(('%s (expected %s, got %s)'):format(message, tostring(expected), tostring(actual)))
