@@ -310,6 +310,7 @@ end
 lib = setmetatable({
     name = libResourceName,
     context = context,
+    isEnhanced = isEnhanced,
     cache = cache,
 }, {
     __index = loadModule,
