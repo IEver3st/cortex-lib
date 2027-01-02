@@ -79,7 +79,7 @@ local function fromCoords(coords, destination, flags, ignore, timeout)
         end
     until status ~= 1
     
-    return hit == 1, entityHit, endCoords, surfaceNormal, materialHash
+    return hit == 1 or hit == true, entityHit, endCoords, surfaceNormal, materialHash
 end
 
 local function fromCamera(flags, ignore, distance, timeout)

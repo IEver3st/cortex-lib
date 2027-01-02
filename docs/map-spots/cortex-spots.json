@@ -1,0 +1,7 @@
+[
+  {"kind":"radio","id":"base","x":-1267,"y":-3012,"z":13.95,"heading":0,"mode":"open"},
+  {"kind":"computer","id":"dispatch","x":-1263,"y":-3012,"z":13.95,"heading":0,"group":"lspd","model":"prop_monitor_01b"},
+  {"kind":"vending","id":"drinks","x":-1271,"y":-3012,"z":12.95,"heading":0,"type":"soda","fallback":"prop_vend_soda_01","fallbackAt":{"x":-1271,"y":-3012,"z":13.95}},
+  {"kind":"caseboard","id":"cases","x":-1275,"y":-3012,"z":14.45,"heading":0,"preset":"detective","job":"police","fallback":"prop_noticeboard_01"},
+  {"kind":"whiteboard","id":"briefing","x":-1279,"y":-3012,"z":13,"heading":0,"model":"cx_whiteboard_wall","job":"police","fallback":"prop_whiteboard_01"}
+]

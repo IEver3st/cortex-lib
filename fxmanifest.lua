@@ -3,7 +3,7 @@ games { 'gta5', 'gta5enhanced' }
 
 name 'cortex-lib'
 author 'GSDMODS/CORTEX'
-version '4.9.0'
+version '4.10.0'
 cortex_placement_api '1'
 -- Consumers read this to skip registering their own key for Settings.
 cortex_settings_key '1'
@@ -21,6 +21,7 @@ client_scripts {
     'client/profile.lua',
     'client/utils.lua',
     'client/presentation.lua',
+    'client/map_spots.lua',
     'presentation-client.lua',
     'client/pause.lua',
     'client/interaction_dui.lua',
@@ -50,6 +51,7 @@ client_scripts {
 
 server_scripts {
     'server/config.lua',
+    'server/map_spots.lua',
     'server/debug_workbench.lua',
     'things/server.lua',
     'deployables/server.lua',
@@ -143,6 +145,7 @@ files {
     'imports/callouts/client.lua',
     'imports/skillCheck/client.lua',
     'imports/thing/client.lua',
+    'imports/mapSpots/client.lua',
     'imports/keys/client.lua',
     'imports/framework/client.lua',
     'imports/skillCheck/shared.lua',
@@ -155,6 +158,7 @@ files {
     'imports/groups/server.lua',
     'imports/framework/server.lua',
     'imports/thing/server.lua',
+    'imports/mapSpots/server.lua',
     'imports/timer/shared.lua',
     'imports/waitFor/shared.lua',
     'imports/utils/shared.lua',

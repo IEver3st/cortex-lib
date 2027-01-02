@@ -17,6 +17,30 @@ with fxmanifest.lua directly inside. Add this order to server.cfg:
 No framework, database or frontend build is required by the library itself.
 The optional groups module needs cortex-phone for group operations.
 
+MAP SPOTS
+---------
+To add optional interactions to a map, put cortex-spots.json beside the
+map's fxmanifest.lua and add this line to that manifest.
+
+    cortex_spots 'cortex-spots.json'
+
+Use the examples in the Map spots guide for Vending, Radio, Computer,
+Caseboard and Whiteboard. Place ordinary props in the map so it works on
+its own. Install the updated library before the products that use it.
+
+To let admins inspect and adjust spots, add this to server.cfg.
+
+    add_ace group.admin command.cxspots allow
+
+Run /cxspots and open F8 for keys, missing products and rejection reasons.
+Use /cxspots preview my_map:dispatch with your map and spot ID. Aim at a
+prop and run /cxspots align, or use /cxspots nudge 0 0 0.02 1 to raise the
+point 2 cm and turn it one degree. Use /cxspots help for all commands.
+
+Use /cxspots save to apply, /cxspots cancel to discard or /cxspots reset
+then /cxspots save to restore the map values. Overrides stay in server KVP
+storage across restarts. The map files stay untouched.
+
 SETTINGS
 --------
 /cortexsettings opens shared settings. Apply saves without closing.

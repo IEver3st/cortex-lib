@@ -1,5 +1,18 @@
 # Changelog
 
+## 4.10.0 (2027-01-01)
+
+Map makers can add interactive equipment with one file. Servers without the matching script keep the original furniture.
+
+### Map spots
+Add `cortex_spots 'cortex-spots.json'` to the map manifest. Each entry gives a radio base, desk, vending machine, caseboard or whiteboard its own ID and position.
+
+### Adjust spots in game
+Give staff `command.cxspots` and run `/cxspots` to check each spot in F8. Preview a spot, align it with the prop and save. The server keeps your changes when the map restarts.
+
+### Fixed
+- Pressing Escape in the Cortex inventory replacement now closes the inventory without opening the pause menu. Press Escape again to pause.
+
 ## 4.9.0 (2027-01-01)
 
 ### Added

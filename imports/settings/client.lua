@@ -254,7 +254,7 @@ local cortexFields = {
     {
         key = 'uiScale', section = SECTION_INTERFACE, type = 'slider',
         label = 'Interface size', min = 80, max = 130, step = 5, suffix = '%',
-        description = 'Scales every Cortex menu, dialog, notification, radial menu, progress bar and interaction prompt, from 80% to 130%. Text, spacing and icons grow together. The HUD has its own size setting.',
+        description = 'Scales Cortex menus, dialogs, notifications, progress bars and prompts from 80% to 130%. Cortex HUD 3.4.0 and later follow this setting too.',
     },
     {
         key = 'textSize', section = SECTION_INTERFACE, type = 'select', label = 'Text size',

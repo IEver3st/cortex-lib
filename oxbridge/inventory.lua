@@ -98,12 +98,35 @@ RegisterNUICallback('oxInventoryReady', function(_, cb)
     send('ready')
 end)
 
+local function blockInventoryEscape()
+    DisableFrontendThisFrame()
+    local held = false
+    for group = 0, 2, 2 do
+        DisableControlAction(group, 200, true)
+        DisableControlAction(group, 322, true)
+        held = held or IsDisabledControlPressed(group, 200) or IsDisabledControlPressed(group, 322)
+    end
+    return held
+end
+
+local function consumeInventoryEscape()
+    blockInventoryEscape()
+    CreateThread(function()
+        local quietFrames = 0
+        repeat
+            Wait(0)
+            quietFrames = blockInventoryEscape() and 0 or quietFrames + 1
+        until quietFrames >= 2
+    end)
+end
+
 RegisterNUICallback('oxInventoryCall', function(payload, cb)
     local name = type(payload) == 'table' and payload.name or nil
     if not dispatch or type(name) ~= 'string' or not CALLS[name] then
         cb({ ok = false })
         return
     end
+    if name == 'exit' and generation then consumeInventoryEscape() end
     cb({ ok = true, result = send(name, payload.data) })
 end)
 
