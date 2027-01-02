@@ -287,7 +287,7 @@ Give staff `command.cxspots` and run `/cxspots` to check each spot in F8. Previe
 
 ## Map spots for FiveM
 
-Studio writes this file when you assign a **Cortex interaction**. Servers without the products keep the original props. Use the same resource name and spot IDs on later exports.
+Servers without the products keep the original props. Keep the same resource name and spot IDs when you update the map.
 
 Place ordinary props in the map. Add this line to its `fxmanifest.lua` and put `cortex-spots.json` beside it. The map needs no Cortex scripts or dependencies. Keep the JSON readable by the server, including when using Asset Escrow.
 
